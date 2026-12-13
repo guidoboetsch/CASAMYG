@@ -3,12 +3,30 @@ const bytes = s => new TextEncoder().encode(s);
 const encode = data => btoa(String.fromCharCode(...new Uint8Array(data))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 const decode = s => Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')), c => c.charCodeAt(0));
 const hash = async s => encode(await crypto.subtle.digest('SHA-256', bytes(s)));
-export const reader = secret => hash('read/' + secret).then(value => value.slice(0,32));
+// Separate the database lookup from the key that decrypts the editor credentials.
+export async function deriveAccess(code) {
+  const material = await crypto.subtle.importKey('raw',bytes(code),'PBKDF2',false,['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({
+    name:'PBKDF2',hash:'SHA-256',iterations:1000000,salt:bytes(db+'/editor/v1')
+  },material,256);
+  const id = await hash('lookup/' + encode(bits));
+  const key = await crypto.subtle.importKey('raw',bits,'AES-GCM',false,['encrypt','decrypt']);
+  return {id,key};
+}
+
+async function unlock(code) {
+  if (/^M-[A-Za-z0-9_-]{32}$/.test(code)) return {password:code.slice(2)};
+  const {id,key} = await deriveAccess(code);
+  const response = await fetch(db + '/access/' + id + '.json',{cache:'no-store'});
+  if (!response.ok) throw Error('Acceso denegado');
+  const [iv,ciphertext] = (await response.json()).split(':').map(decode);
+  const raw = await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ciphertext);
+  return JSON.parse(new TextDecoder().decode(raw));
+}
+
 export async function openVault(code) {
-  const canEdit = code.startsWith('G-');
-  if (!/^[GM]-[A-Za-z0-9_-]{32}$/.test(code)) throw Error('Clave inválida');
-  const secret = code.slice(2);
-  const password = canEdit ? await reader(secret) : secret;
+  const {password,secret} = await unlock(code);
+  const canEdit = Boolean(secret);
   const home = await hash('home/' + password);
   const key = await crypto.subtle.importKey('raw',decode(await hash('data/' + password)),'AES-GCM',false,['encrypt','decrypt']);
   const url = db + '/homes/' + home;

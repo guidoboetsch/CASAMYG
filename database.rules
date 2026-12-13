@@ -1,5 +1,8 @@
 {
   "rules": {
+    "access": {
+      "$id": { ".read": "data.exists()" }
+    },
     "homes": {
       "$home": {
         "summary": { ".read": "$home === root.child('home').val()" },
