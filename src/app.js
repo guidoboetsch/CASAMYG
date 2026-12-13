@@ -9,8 +9,8 @@ const calc=(rows,overrides={})=>{
  for(const s of Object.values(C)){let a=Math.ceil(s.shared/2);s.guido+=a;s.maria+=s.shared-a}
  return {C,groups};
 };
-import {setupImport} from './import.mjs';
-import {mergeMonths} from './statement.mjs';
+import {setupManual,setupImport} from './import.mjs?v=4';
+import {mergeMonths} from './statement.mjs?v=4';
 import {openVault} from './vault.mjs?v=2';
 import {icon,mark,symbol} from './icons.mjs';
 const people={guido:'Guido',maria:'María'};
@@ -134,7 +134,7 @@ async function boot(vault,months,person){
   }
  }
 
- let data=null, owners={}, busy=false, req=0, view='summary', card=person;
+ let data=null, owners={}, busy=false, req=0, view='summary', card='all';
  const setPressed=(id,active)=>find(id).setAttribute('aria-pressed',String(active));
  const showView=()=>{
   const showingCards=view==='cards';
@@ -145,26 +145,21 @@ async function boot(vault,months,person){
   if(activity)renderActivity();
   find('info-pane').hidden=view!=='info';
   find('summary-pane').hidden=view!=='summary';
-  find('metrics').hidden=find('summary-note').hidden=find('source').hidden=find('month').closest('.filters').hidden=!personal;
-  document.querySelector('.intro h1').textContent=activity?'Actividad':view==='info'?'Casa y autos':'Gastos del mes';
+  find('metrics').hidden=find('summary-note').hidden=view!=='summary';
+  find('source').hidden=find('month').closest('.filters').hidden=!personal;
+  document.querySelector('.intro h1').textContent=activity?'Actividad':view==='info'?'Casa y autos':showingCards?'Tarjetas y gastos':'Gastos del mes';
   setPressed('nav-info',view==='info');
   if(view==='info'&&!editing&&data)renderInfo();
   find('cards-pane').hidden=!showingCards;
   setPressed('nav-summary',view==='summary');setPressed('nav-cards',showingCards);
   if(!showingCards||!data){find('rows').replaceChildren();return;}
-  const holder=card==='guido'?'Guido':'María';
-  find('card-switcher').hidden=!!data.hist;
-  find('card-total').hidden=!!data.hist;
-  setPressed('card-guido',card==='guido');setPressed('card-maria',card==='maria');
-  if(data.hist){
-   find('rows-title').textContent='Conceptos del Excel';
-   find('row-hint').textContent='Este mes no tiene detalle por tarjeta. Podés ajustar el reparto por concepto.';
-  }else{
-   find('rows-title').textContent='Tarjeta de '+holder;
-   find('row-hint').textContent=profile.canEdit?'Solo los consumos de esta tarjeta. El reparto se ajusta por gasto.':'Solo los consumos de esta tarjeta y cómo están repartidos.';
-   const sums={ARS:0,USD:0};for(const r of data.rows){if(r.holder===holder)sums[r.cur]+=r.v;}
-   find('card-total').textContent='Consumos de la tarjeta: '+money(sums.ARS,'ARS')+(sums.USD?' + '+money(sums.USD,'USD'):'');
-  }
+  find('card-switcher').hidden=false;
+  find('card-total').hidden=false;
+  for(const name of ['all','guido','maria','manual','debt'])setPressed('card-'+name,card===name);
+  const pending=data.rows.filter(r=>r.creditor&&!r.paid);
+  find('card-debt').textContent='Pendientes ('+pending.length+')';
+  find('rows-title').textContent=card==='debt'?'Deudas del mes':card==='all'?'Todos los movimientos':card==='manual'?'Gastos manuales':'Tarjetas de '+people[card];
+  find('row-hint').textContent=card==='debt'?'Estas deudas ya están incluidas en el total del mes.':card==='manual'?'El pago y el reparto se anotan por separado.':'Los impuestos y los intereses aparecen en Resumen.';
   showRows();
  };
  const saveOwner=async(month,id,owner)=>{
@@ -183,7 +178,7 @@ async function boot(vault,months,person){
   const self=selected, other=self==='guido'?'maria':'guido', otherName=other==='maria'?'María':'Guido';
   const items=[['Parte de '+people[self],self,'Gastos propios y mitad de lo compartido.'],['Parte de '+otherName,other,'Gastos propios y mitad de lo compartido.'],['Total del mes','total','Suma de los importes asignados a los dos.'],['Compartidos','shared','Importe total, antes de dividirlo.']];
   find('metrics').replaceChildren(...items.map(([label,key,note],i)=>{const d=node('div','metric'+(i===0?' metric-you':''));d.append(mark(node('span','',label),['person','person','wallet','people'][i]),...fmtPair(C,key).map(v=>node('b','',v)),node('small','',note));return d}));
-  find('summary-note').textContent=data.hist?'Este reparto se calcula con lo anotado en el Excel. No indica cuánto quedó pendiente de pagar.':'El reparto no descuenta pagos ni indica cuánto queda por transferir.';
+  find('summary-note').textContent=data.hist?'Este reparto incluye el Excel y los gastos manuales. No indica cuánto quedó pendiente de pagar.':'El reparto no descuenta pagos ni indica cuánto queda por transferir.';
   find('groups').replaceChildren(...[...groups.entries()].sort((a,b)=>b[1].ARS-a[1].ARS||b[1].USD-a[1].USD).map(([label,a])=>{const d=node('div','group');d.append(mark(node('span','',label)),node('strong','amount',[a.ARS?money(a.ARS,'ARS'):'',a.USD?money(a.USD,'USD'):''].filter(Boolean).join(' + ')||money(0,'ARS')));return d}));
  };
  const bank=()=>{
@@ -210,14 +205,43 @@ async function boot(vault,months,person){
   if(other.length){const extra=node('section','extra-charges');extra.append(mark(node('h2','','Intereses y otros cargos')),node('p','','Fuera del reparto de impuestos.'));for(const r of other)appendCharge(extra,r);box.append(extra);}
   if(!taxes.length&&!other.length)box.append(mark(node('h2','','Cargos del banco')),node('p','','No hay cargos en este cierre.'));
  };
- function appendCharge(box,r){const line=node('div','group');line.append(mark(node('span','',r.name)),node('strong','amount',money(r.v,r.cur)));box.append(line);}
+ function appendCharge(box,r){const line=node('div','group');line.append(mark(node('span','',[r.name,r.origin].filter(Boolean).join(' · '))),node('strong','amount',money(r.v,r.cur)));box.append(line);}
+ function paymentLabel(r){
+  if(!r.manual)return r.holder;
+  if(!r.creditor)return 'Pagó: '+r.holder;
+  return (r.paid?'Pagada':'Pendiente')+' · '+r.holder+' → '+r.creditor;
+ }
  const showRows=()=>{
   const q=filter.value.trim().toLocaleLowerCase('es-AR'),list=find('rows');list.replaceChildren();
+  const sums={ARS:0,USD:0};
   for(const r of data.rows){
-   if(!data.hist&&r.holder!==(card==='guido'?'Guido':'María'))continue;
-   if(q&&![r.name,r.cat,r.holder,r.review||''].join(' ').toLocaleLowerCase('es-AR').includes(q))continue;
+   if(card==='debt'&&(!r.creditor||r.paid))continue;
+   if(card==='manual'&&!r.manual)continue;
+   if(people[card]&&(r.manual||r.holder!==people[card]))continue;
+   if(q&&![r.name,r.cat,r.holder,r.creditor||'',r.origin||'',r.review||''].join(' ').toLocaleLowerCase('es-AR').includes(q))continue;
+   sums[r.cur]+=r.v;
    const row=node('div','row'),left=node('div'),dd=node('select');
-   left.append(mark(node('strong','',r.name),symbol(r.cat)),node('span','meta',[r.date,r.holder,r.cat].filter(Boolean).join(' · ')));
+   left.append(mark(node('strong','',r.name),symbol(r.cat)),node('span','meta',[r.date,r.origin||(data.hist?'Excel':'Tarjeta'),paymentLabel(r),r.cat,r.author?'Cargó '+people[r.author]:''].filter(Boolean).join(' · ')));
+   if(r.creditor){
+    const toggle=node('button','debt-toggle',r.paid?'Volver a pendiente':'Marcar como pagada');
+    toggle.type='button';
+    toggle.disabled=busy;
+    toggle.onclick=async()=>{
+     if(busy)return;
+     busy=true;select.disabled=true;toggle.disabled=true;
+     try{
+      await update(all=>{
+       const item=all.imports[r.id].items[0];
+       if(Boolean(item.paid)!==Boolean(r.paid))return null;
+       item.paid=!item.paid;
+       return {title:r.name+' · '+r.creditor,icon:'wallet',details:[['Estado',r.paid?'Pagada':'Pendiente',item.paid?'Pagada':'Pendiente']]};
+      });
+      status.textContent='Estado actualizado. El total del mes sigue igual.';
+     }catch{status.textContent='No se pudo guardar el cambio.'}
+     finally{busy=false;select.disabled=false;showView()}
+    };
+    left.append(toggle);
+   }
    if(r.review)left.append(node('span','meta warn',r.review));
    if(r.pair)left.append(node('span','meta','Sigue la asignación de la compra original.'));
    else if(r.linked)left.append(node('span','meta','También cambia la devolución asociada.'));
@@ -230,6 +254,7 @@ async function boot(vault,months,person){
      finally{busy=false;select.disabled=false;bank();showView();}
    });row.append(left,node('strong','amount',money(r.v,r.cur)),profile.canEdit?dd:node('span','allocation',ownerLabels[dd.value]));list.append(row);
   }
+  find('card-total').textContent='Total visible: '+money(sums.ARS,'ARS')+(sums.USD?' + '+money(sums.USD,'USD'):'');
   if(!list.childElementCount)list.append(node('p','empty','No hay movimientos que coincidan.'));
  };
  const vehicle={model:'Modelo y año',plate:'Patente',insurance:'Aseguradora',policy:'Póliza',expires:'Vencimiento del seguro',vtv:'Vencimiento de VTV',service:'Próximo service',assistance:'Auxilio mecánico'};
@@ -309,9 +334,9 @@ async function boot(vault,months,person){
   }
  };
  function renderMonth(){
-  const dates=new Set(Object.values(imports).filter(b=>b.close.slice(0,7)===select.value).map(b=>b.close.split('-').reverse().join('/')));
+  const dates=new Set(Object.values(imports).filter(b=>!b.manual&&b.close.slice(0,7)===select.value).map(b=>b.close.split('-').reverse().join('/')));
   if(data.close)dates.add(data.close);
-  find('source').textContent=data.hist?'Historial del Excel. Los importes antiguos están agrupados por concepto.':'Resumen de tarjeta · cierre '+[...dates].join(' · ');
+  find('source').textContent=data.hist?'Historial del Excel. Los importes antiguos están agrupados por concepto.':dates.size?'Cierres de tarjeta · '+[...dates].join(' · '):'Gastos manuales';
   cards();bank();showView();
  }
  const choose=async (initialLoad=false)=>{
@@ -320,10 +345,11 @@ async function boot(vault,months,person){
   catch{if(initial===req)status.textContent='No se pudo abrir el mes. Cambiá de mes o recargá.'}
  };
  for(const name of ['summary','cards','info','activity'])find('nav-'+name).addEventListener('click',()=>{if(busy)return;view=name;status.textContent='';filter.value='';showView();if(view==='activity')refresh()});
- for(const name of ['guido','maria'])find('card-'+name).addEventListener('click',()=>{card=name;filter.value='';showView()});
+ for(const name of ['all','guido','maria','manual','debt'])find('card-'+name).addEventListener('click',()=>{card=name;filter.value='';showView()});
  select.addEventListener('change',()=>choose());filter.addEventListener('input',()=>{if(data&&view==='cards')showRows()});select.disabled=true;showView();
  function setPerspective(value){
-  selected=card=perspective.value=value;
+  selected=perspective.value=value;
+  card=view==='cards'?value:'all';
   filter.value='';
   if(data)cards();
   showView();
@@ -342,8 +368,8 @@ async function boot(vault,months,person){
  perspective.onchange=()=>setPerspective(perspective.value);
  showIdentity();
  rebuildMonths();
- setupImport({
-  money,getMonths:()=>months,alreadySaved:digest=>Boolean(imports[digest]),
+ const entryOptions={
+  money,getActor:()=>people[acting],getMonth:()=>select.value,getMonths:()=>months,alreadySaved:digest=>Boolean(imports[digest]),
   async commit(digest,batch){
    if(busy||!data)throw Error('busy');
    const key=batch.close.slice(0,7);
@@ -352,20 +378,27 @@ async function boot(vault,months,person){
     await update(all=>{
      if(all.imports?.[digest])throw Error('duplicate');
      const before=mergeMonths(original,all.imports)[key];
-     if(before?.hist||before?.rows.length!==months[key]?.rows.length||before?.charges.length!==months[key]?.charges.length)throw Error('stale');
-     all.imports={...all.imports,[digest]:batch};
-     return {title:'Importación de PDF · '+batch.close.split('-').reverse().join('/'),icon:'receipt',
+     if((before?.hist&&!batch.manual)||before?.rows.length!==months[key]?.rows.length||before?.charges.length!==months[key]?.charges.length)throw Error('stale');
+     all.imports={...all.imports,[digest]:{...batch,author:acting}};
+     if(batch.manual){
+      const r=batch.items[0];
+      return {title:'Gasto manual · '+r.name+' · '+batch.close.split('-').reverse().join('/'),icon:symbol(r.cat),
+       details:[[r.cat+' · '+paymentLabel(r),'Sin registrar',money(r.v,r.cur)+' · '+ownerLabels[r.owner]]]};
+     }
+     return {title:'Importación de PDF · '+(batch.bank?batch.bank+' · ':'')+batch.close.split('-').reverse().join('/'),icon:'receipt',
       details:[['Movimientos',String((before?.rows.length||0)+(before?.charges.length||0)),String((before?.rows.length||0)+(before?.charges.length||0)+batch.items.length)]]};
     });
-    select.value=key;view='summary';card=selected;
+    select.value=key;view='cards';card=batch.manual?'manual':'all';
     data=months[key];
     owners=lastState[key]||{};
     filter.value='';
     renderMonth();
-    status.textContent=batch.items.length+' movimientos guardados en '+data.label+'.';
-   }finally{busy=false;bank()}
+    status.textContent=(batch.manual?'Gasto guardado':batch.items.length+' movimientos guardados')+' en '+data.label+'.';
+   }finally{busy=false;bank();showView()}
   }
- });
+ };
+ setupImport(entryOptions);
+ setupManual(entryOptions);
  await choose(true);
  select.disabled=false;
  async function refresh(){

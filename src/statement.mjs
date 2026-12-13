@@ -143,8 +143,11 @@ export function mergeMonths(base,imports={}){
   const {close,items}=batch, key=close.slice(0,7), previous=result[key];
   const label=new Date(close+'T12:00:00').toLocaleString('es-AR',{month:'long',year:'numeric'}).replace(' de ',' ');
   const m=result[key]={label:label[0].toUpperCase()+label.slice(1),taxId:key+'-tax',...previous,
-   close:previous?.close||close.split('-').reverse().join('/'),rows:[...previous?.rows||[]],charges:[...previous?.charges||[]]};
-  for(const r of items)(r.kind==='expense'?m.rows:m.charges).push(r);
+   close:previous?.close||(batch.manual?null:close.split('-').reverse().join('/')),rows:[...previous?.rows||[]],charges:[...previous?.charges||[]]};
+  for(const r of items)(r.kind==='expense'?m.rows:m.charges).push({
+   ...r,manual:!!batch.manual,author:batch.author,
+   origin:batch.manual?'Manual':(batch.bank||'Tarjeta')+' · cierre '+close.split('-').reverse().join('/')
+  });
  }
  return result;
 }

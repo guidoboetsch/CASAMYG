@@ -1,4 +1,4 @@
-import {parseLines,pageLines,cents,duplicate} from './statement.mjs';
+import {parseLines,pageLines,cents,duplicate} from './statement.mjs?v=4';
 import {icon} from './icons.mjs';
 
 async function extract(file){
@@ -42,7 +42,7 @@ const types=[['expense','Consumo'],['tax','Impuesto'],['interest','Interés / ca
 const labels=[['shared','Compartido'],['guido','Solo Guido'],['maria','Solo María']];
 const categories=['Por identificar','Compras y regalos','Comidas y supermercado','Auto y transporte','Seguros de auto','Servicios digitales','Ocio y alojamiento','Internet y telefonía','Alarma','Salud','Casa','Otros'];
 const $=id=>document.getElementById(id);
-export function setupImport({getMonths,alreadySaved,commit,money}){
+export function setupImport({getActor,getMonths,alreadySaved,commit,money}){
  const dialog=$('review'),upload=$('pdf-file'),close=$('closing'),rows=$('drafts'),message=$('pdf-message');
  const save=$('confirm-pdf'),summary=$('import-total'),extra=$('import-extra');
  const open=$('open-pdf');
@@ -53,7 +53,7 @@ export function setupImport({getMonths,alreadySaved,commit,money}){
  $('dismiss').onclick=()=>{if(!saving&&!reading)dialog.close()};
  function reset(){
   draft=[];digest='';rows.replaceChildren();extra.replaceChildren();close.value='';
-  $('bulk').value='';$('preview').hidden=true;message.textContent='';summary.textContent='';save.disabled=true;
+  $('bank-name').value='';$('bulk').value='';$('preview').hidden=true;message.textContent='';summary.textContent='';save.disabled=true;
  }
  dialog.onclose=()=>{reset();upload.value=''};
  function add(item={}){
@@ -65,6 +65,8 @@ export function setupImport({getMonths,alreadySaved,commit,money}){
   const cur=field('Moneda',item.cur||'ARS',['ARS','USD']);
   const kind=field('Tipo',item.kind||'expense',types);
   const holder=field('Titular',item.holder||$('bulk').value,holders);
+  if(!item.holder)holder.dataset.bulk='yes';
+  holder.onchange=()=>delete holder.dataset.bulk;
   const cat=field('Categoría',item.cat||categories[0],categories);
   const owner=field('Reparto','shared',labels);
   const hint=el('small');
@@ -121,6 +123,7 @@ export function setupImport({getMonths,alreadySaved,commit,money}){
     message.textContent='No encontré movimientos con texto legible. Si es un escaneo, usá el PDF original con texto seleccionable.';return;
    }
    digest=result.digest;close.value=result.close;
+   $('bulk').value=getActor();
    message.textContent=result.entries.length+' movimientos detectados. Revisá los importes, las monedas y el cierre con el PDF.'+
     (result.blank.length?' Páginas sin texto: '+result.blank.join(', ')+'.':'');
    if(result.unread.length){
@@ -143,11 +146,66 @@ export function setupImport({getMonths,alreadySaved,commit,money}){
   saving=true;save.disabled=true;upload.disabled=true;$('preview').inert=true;
   summary.textContent='Guardando…';
   try{
-   await commit(digest,{close:close.value,items});
+   await commit(digest,{close:close.value,items,bank:$('bank-name').value.trim()});
    dialog.close();
   }catch(error){
    calculate();
    summary.textContent=error.message==='duplicate'?'Ya se importó este PDF.':error.message==='stale'?'Cambió el mes. Cerrá y volvé a revisar el PDF.':'No se pudo guardar. Revisá la conexión e intentá de nuevo.';
   }finally{saving=false;upload.disabled=false;$('preview').inert=false;if(dialog.open)save.disabled=false}
+ };
+}
+
+export function setupManual({getActor,getMonth,getMonths,commit,money}){
+ const dialog=$('manual'),form=$('expense-form'),fields=form.elements,note=$('expense-note');
+ const submit=form.querySelector('[type=submit]');
+ for(const cat of categories)fields.category.add(new Option(cat,cat));
+ let saving=false,confirmed=false;
+ function preview(){
+  confirmed=false;
+  const pending=fields.pending.checked;
+  $('creditor-field').hidden=!pending;
+  fields.creditor.required=pending;
+  $('payer-label').textContent=pending?'Quién debe':'Pagó';
+  submit.textContent=pending?'Guardar deuda':'Guardar gasto';
+  const total=cents(fields.amount.value),split=fields.split.value;
+  const month=fields.date.value.slice(0,7);
+  const label=month?new Date(month+'-01T12:00:00').toLocaleDateString('es-AR',{month:'long',year:'numeric'}):'Elegí una fecha';
+  const guido=split==='shared'?Math.ceil(total/2):split==='guido'?total:0;
+  const cur=fields.currency.value;
+  note.textContent='Mes: '+label+(total>0?' · Guido '+money(guido,cur)+' · María '+money(total-guido,cur):'');
+ }
+ $('open-manual').onclick=()=>{
+  form.reset();
+  const now=new Date();
+  const today=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  fields.date.value=getMonth()===today.slice(0,7)?today:getMonth()+'-01';
+  fields.payer.value=getActor();
+  preview();dialog.showModal();
+ };
+ form.oninput=preview;
+ dialog.oncancel=e=>{if(saving)e.preventDefault()};
+ $('cancel-expense').onclick=()=>{if(!saving)dialog.close()};
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  if(saving)return;
+  const day=fields.date.value,month=getMonths()[day.slice(0,7)];
+  const item={kind:'expense',id:crypto.randomUUID(),name:fields.concept.value.trim(),
+   date:day.slice(8)+'/'+day.slice(5,7),v:cents(fields.amount.value),cur:fields.currency.value,
+   holder:fields.payer.value,cat:fields.category.value,owner:fields.split.value};
+  if(fields.pending.checked){
+   item.creditor=fields.creditor.value.trim();
+   if(!item.creditor||item.holder==='Sin indicar'){note.textContent='Indicá quién debe y a quién.';return}
+  }
+  if(!item.name||!(item.v>0)){note.textContent='Ingresá un concepto y un importe positivo.';return}
+  if(!confirmed&&duplicate(item,month)){
+   note.textContent='Hay un gasto parecido en ese mes. ¿Querés guardar otro?';
+   confirmed=true;submit.textContent='Guardar igual';return;
+  }
+  saving=true;form.inert=true;note.textContent='Guardando…';
+  try{
+   await commit(item.id,{manual:true,close:day,items:[item]});
+   dialog.close();
+  }catch{note.textContent='No se guardó. Revisá el mes y la conexión antes de volver a intentar.'}
+  finally{saving=false;form.inert=false}
  };
 }
