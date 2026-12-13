@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: install -D -t public index.html src/style.css src/app.js src/vault.mjs
+      - run: install -D -t public index.html src/style.css src/app.js src/icons.mjs src/vault.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

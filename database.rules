@@ -10,7 +10,7 @@
         "changes": {
           "payload": { ".read": "$home === root.child('home').val()" },
           ".write": "$home === root.child('home').val() && newData.child('nonce').isString() && newData.child('nonce').val() !== data.child('nonce').val() && newData.child('proof').val() === root.child('secret').val() + newData.child('nonce').val()",
-          ".validate": "newData.child('payload').isString() && newData.child('payload').val().length < 100000"
+          ".validate": "newData.child('payload').isString() && newData.child('payload').val().length < 5000000 && ((!data.child('revision').exists() && (!newData.child('revision').exists() || newData.child('revision').val() === 1)) || (data.child('revision').isNumber() && newData.child('revision').val() === data.child('revision').val() + 1))"
         }
       }
     }

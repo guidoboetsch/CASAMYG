@@ -1,6 +1,12 @@
 const db = 'https://casamyg-1495368587-default-rtdb.firebaseio.com';
 const bytes = s => new TextEncoder().encode(s);
-const encode = data => btoa(String.fromCharCode(...new Uint8Array(data))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+function binary(data) {
+  const bytes=new Uint8Array(data);
+  let result='';
+  for(let i=0;i<bytes.length;i+=32768)result+=String.fromCharCode(...bytes.subarray(i,i+32768));
+  return result;
+}
+const encode = data => btoa(binary(data)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 const decode = s => Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')), c => c.charCodeAt(0));
 const hash = async s => encode(await crypto.subtle.digest('SHA-256', bytes(s)));
 // Separate the database lookup from the key that decrypts the editor credentials.
@@ -15,7 +21,6 @@ export async function deriveAccess(code) {
 }
 
 async function unlock(code) {
-  if (/^M-[A-Za-z0-9_-]{32}$/.test(code)) return {password:code.slice(2)};
   const {id,key} = await deriveAccess(code);
   const response = await fetch(db + '/access/' + id + '.json',{cache:'no-store'});
   if (!response.ok) throw Error('Acceso denegado');
@@ -25,7 +30,7 @@ async function unlock(code) {
 }
 
 export async function openVault(code) {
-  const {password,secret} = await unlock(code);
+  const {password,secret,slot='first'} = await unlock(code);
   const canEdit = Boolean(secret);
   const home = await hash('home/' + password);
   const key = await crypto.subtle.importKey('raw',decode(await hash('data/' + password)),'AES-GCM',false,['encrypt','decrypt']);
@@ -48,11 +53,13 @@ export async function openVault(code) {
   const save = async changes => {
     if (!canEdit) throw Error('Solo lectura');
     const nonce = crypto.randomUUID();
-    const payload = await seal(changes,'changes/payload');
+    const revision = (changes.revision || 0) + 1;
+    const payload = await seal({...changes,revision},'changes/payload');
     const response = await fetch(url + '/changes.json?print=silent',{
-      method:'PUT',body:JSON.stringify({nonce,proof:secret + nonce,payload})
+      method:'PUT',body:JSON.stringify({nonce,proof:secret + nonce,payload,revision})
     });
+    if (response.status===401 || response.status===403) throw Error('conflict');
     if (!response.ok) throw Error('No se guardó');
   };
-  return {home,seal,read,save,profile:{canEdit,person:canEdit?'guido':'maria'}};
+  return {home,seal,read,save,profile:{canEdit,slot}};
 }

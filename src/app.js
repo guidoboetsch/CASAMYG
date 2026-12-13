@@ -9,7 +9,47 @@ const calc=(rows,overrides={})=>{
  for(const s of Object.values(C)){let a=Math.ceil(s.shared/2);s.guido+=a;s.maria+=s.shared-a}
  return {C,groups};
 };
-import {openVault} from './vault.mjs';
+import {openVault} from './vault.mjs?v=2';
+import {icon,mark,symbol} from './icons.mjs';
+const people={guido:'Guido',maria:'María'};
+const names=Object.keys(people);
+const dateFormat=new Intl.DateTimeFormat('es-AR',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Argentina/Buenos_Aires'});
+const perspective=find('perspective');
+const badge=find('profile-name');
+const picker=find('identity');
+const storageKey=slot=>'casamyg.person.'+slot;
+function identify(slot,ask=false){
+ const key=storageKey(slot);
+ if(!ask){
+  try{
+   const saved=localStorage.getItem(key);
+   if(names.includes(saved))return Promise.resolve(saved);
+  }catch{}
+ }
+ find('access').hidden=true;
+ find('panel').hidden=true;
+ find('login').hidden=false;
+ picker.hidden=false;
+ picker.querySelector('button').focus();
+ return new Promise(resolve=>{
+  picker.onclick=event=>{
+   const person=event.target.closest('button')?.dataset.person;
+   if(!names.includes(person))return;
+   try{localStorage.setItem(key,person)}catch{}
+   picker.onclick=null;
+   picker.hidden=true;
+   find('login').hidden=true;
+   find('panel').hidden=false;
+   resolve(person);
+  };
+ });
+}
+for(const [id,key] of Object.entries({'nav-summary':'chart','nav-cards':'card','nav-info':'home','nav-activity':'clock','card-guido':'card','card-maria':'card'})){
+ find(id).prepend(icon(key));
+}
+mark(find('groups').previousElementSibling,'chart');
+mark(find('activity-pane').querySelector('h2'),'clock');
+
 
 const form=find('access');
 form.addEventListener('submit',async event=>{
@@ -21,29 +61,77 @@ form.addEventListener('submit',async event=>{
   const vault=await openVault(find('code').value.trim());
   const months=await vault.read('summary');
   find('code').value='';
+  const person=await identify(vault.profile.slot);
   find('login').hidden=true;
   find('panel').hidden=false;
   vault.read('portrait').then(blob=>{
    find('portrait').src=URL.createObjectURL(blob);
    find('memory').hidden=false;
   }).catch(()=>{ /* La foto es opcional para consultar gastos. */ });
-  await boot(vault,months);
+  await boot(vault,months,person);
  }catch{
   find('error').textContent='No se pudo entrar. Revisá la clave y tu conexión.';
  }finally{button.disabled=false;button.textContent='Entrar a casa'}
 });
-async function boot(vault,months){
+async function boot(vault,months,person){
  const select=find('month'),status=find('status'),filter=find('filter');
  const profile=vault.profile;
- let records={}, editing=null;
- let data=null, owners={}, busy=false, req=0, view='summary', card='guido';
+ let records={}, editing=null, events=[], acting=person, selected=person;
+ const renderActivity=()=>{
+  const list=find('events'), author=find('by-person').value;
+  list.replaceChildren();
+  for(const event of events){
+   if(author&&author!==event.author)continue;
+   const article=node('article','event');
+   const body=node('div'),meta=node('div','event-meta');
+   meta.append(node('strong','',people[event.author]),node('time','',dateFormat.format(event.at)));
+   body.append(meta,node('strong','',event.title));
+   for(const [field,before,after] of event.details){
+    const line=node('div','change');
+    if(field)line.append(node('span','',field+' · '));
+    line.append(node('span','previous',before||'Sin dato'),node('span','',' → '),node('strong','',after||'Sin dato'));
+    body.append(line);
+   }
+   article.append(icon(event.icon),body);
+   list.append(article);
+  }
+  if(!list.childElementCount)list.append(node('p','empty',author?'Todavía no hay cambios de '+people[author]+'.':'Acá van a aparecer los cambios que hagan en los repartos y las fichas.'));
+ };
+ find('by-person').onchange=renderActivity;
+ const applyChanges=all=>{
+  records=all.records||{};
+  owners=all[select.value]||{};
+  events=all.activity||[];
+ };
+ async function update(makeEvent){
+  const author=acting;
+  ++req;
+  for(let attempt=0;attempt<3;attempt++){
+   const all=await vault.read('changes/payload');
+   const event=makeEvent(all);
+   if(event){
+    all.activity=[{...event,at:Date.now(),author},...all.activity||[]];
+    try{await vault.save(all)}
+    catch(error){if(error.message==='conflict'&&attempt<2)continue;throw error}
+   }
+   applyChanges(all);
+   if(data)cards()
+   return Boolean(event);
+  }
+ }
+
+ let data=null, owners={}, busy=false, req=0, view='summary', card=person;
  const setPressed=(id,active)=>find(id).setAttribute('aria-pressed',String(active));
  const showView=()=>{
   const showingCards=view==='cards';
+  const activity=view==='activity', personal=view==='summary'||showingCards;
+  find('activity-pane').hidden=!activity;
+  setPressed('nav-activity',activity);
+  if(activity)renderActivity();
   find('info-pane').hidden=view!=='info';
   find('summary-pane').hidden=view!=='summary';
-  find('metrics').hidden=find('summary-note').hidden=find('source').hidden=select.parentElement.hidden=view==='info';
-  document.querySelector('.intro h1').textContent=view==='info'?'Casa y autos':'Gastos del mes';
+  find('metrics').hidden=find('summary-note').hidden=find('source').hidden=find('month').closest('.filters').hidden=!personal;
+  document.querySelector('.intro h1').textContent=activity?'Actividad':view==='info'?'Casa y autos':'Gastos del mes';
   setPressed('nav-info',view==='info');
   if(view==='info'&&!editing&&data)renderInfo();
   find('cards-pane').hidden=!showingCards;
@@ -65,30 +153,34 @@ async function boot(vault,months){
   showRows();
  };
  const saveOwner=async(month,id,owner)=>{
-  const all=await vault.read('changes/payload');
-  all[month]={...all[month],[id]:owner};
-  await vault.save(all);
-  owners={...all[month]};
+  const row=months[month].rows.find(r=>r.id===id);
+  await update(all=>{
+   const previous=all[month]?.[id]||row?.owner||'shared';
+   if(previous===owner)return null;
+   all[month]={...all[month],[id]:owner};
+   return {title:[row?.name||'Impuestos',row?.date,months[month].label].filter(Boolean).join(' · '),
+    icon:symbol(row?.cat||'Impuestos'),details:[['Reparto',ownerLabels[previous],ownerLabels[owner]]]};
+  });
  };
  const fmtPair=(C,key)=>[money(C.ARS[key],'ARS'),C.USD[key]!==0?money(C.USD[key],'USD'):''].filter(Boolean);
  const cards=()=>{
   const {C,groups}=calc([...data.rows,...taxRows(data)],owners);
-  const self=profile.person, other=self==='guido'?'maria':'guido', otherName=other==='maria'?'María':'Guido';
-  const items=[['Tu parte del mes',self,'Incluye tu mitad de lo compartido y tus gastos personales.'],['Parte de '+otherName,other,'La parte asignada a la otra persona.'],['Total del mes','total','Suma de los importes asignados a los dos.'],['Compartidos','shared','Importe total, antes de dividirlo.']];
-  find('metrics').replaceChildren(...items.map(([label,key,note],i)=>{const d=node('div','metric'+(i===0?' metric-you':''));d.append(node('span','',label),...fmtPair(C,key).map(v=>node('b','',v)),node('small','',note));return d}));
-  find('summary-note').textContent=data.hist?'Este reparto se calcula con lo anotado en el Excel. No indica cuánto quedó pendiente de pagar.':'Tu parte es el reparto de los gastos del cierre. No resta pagos ni indica una transferencia pendiente.';
-  find('groups').replaceChildren(...[...groups.entries()].sort((a,b)=>b[1].ARS-a[1].ARS||b[1].USD-a[1].USD).map(([label,a])=>{const d=node('div','group');d.append(node('span','',label),node('strong','amount',[a.ARS?money(a.ARS,'ARS'):'',a.USD?money(a.USD,'USD'):''].filter(Boolean).join(' + ')||money(0,'ARS')));return d}));
+  const self=selected, other=self==='guido'?'maria':'guido', otherName=other==='maria'?'María':'Guido';
+  const items=[['Parte de '+people[self],self,'Gastos propios y mitad de lo compartido.'],['Parte de '+otherName,other,'Gastos propios y mitad de lo compartido.'],['Total del mes','total','Suma de los importes asignados a los dos.'],['Compartidos','shared','Importe total, antes de dividirlo.']];
+  find('metrics').replaceChildren(...items.map(([label,key,note],i)=>{const d=node('div','metric'+(i===0?' metric-you':''));d.append(mark(node('span','',label),['person','person','wallet','people'][i]),...fmtPair(C,key).map(v=>node('b','',v)),node('small','',note));return d}));
+  find('summary-note').textContent=data.hist?'Este reparto se calcula con lo anotado en el Excel. No indica cuánto quedó pendiente de pagar.':'El reparto no descuenta pagos ni indica cuánto queda por transferir.';
+  find('groups').replaceChildren(...[...groups.entries()].sort((a,b)=>b[1].ARS-a[1].ARS||b[1].USD-a[1].USD).map(([label,a])=>{const d=node('div','group');d.append(mark(node('span','',label)),node('strong','amount',[a.ARS?money(a.ARS,'ARS'):'',a.USD?money(a.USD,'USD'):''].filter(Boolean).join(' + ')||money(0,'ARS')));return d}));
  };
  const bank=()=>{
   const box=find('bank');box.replaceChildren();
-  if(data.hist){box.append(node('h2','','Ajustes fuera del reparto'),node('p','','Splitwise queda separado. El total histórico de María tal como aparecía en el Excel fue '+money(data.recorded,'ARS')+'.'));
+  if(data.hist){box.append(mark(node('h2','','Ajustes fuera del reparto')),node('p','','Splitwise queda separado. El total histórico de María tal como aparecía en el Excel fue '+money(data.recorded,'ARS')+'.'));
    for(const r of data.charges)appendCharge(box,r);return;
   }
   const taxes=taxRows(data), other=data.charges.filter(r=>r.kind!=='tax');
   if(taxes.length){
    const total=taxes.reduce((a,r)=>(a[r.cur]=(a[r.cur]||0)+r.v,a),{});
-   box.append(node('h2','','Impuestos'),node('p','','Un solo reparto para todos los impuestos de este cierre, incluido el IVA. Se aplica a los totales del mes.'));
-   const line=node('div','group tax-control'), label=node('label','','Reparto de todos los impuestos'), dd=node('select');
+   box.append(mark(node('h2','','Impuestos')),node('p','','Incluye el IVA. Se reparten juntos.'));
+   const line=node('div','group tax-control'), label=node('label','','Total de impuestos'), dd=node('select');
    dd.id='tax-owner';label.htmlFor=dd.id; for(const [value,name] of Object.entries(ownerLabels)){const o=node('option','',name);o.value=value;dd.append(o);}
    const id=data.taxId;dd.value=owners[id]||'shared';dd.disabled=busy;
    dd.addEventListener('change',async()=>{if(busy){dd.value=owners[id]||'shared';return}const key=select.value,v=dd.value,old=owners[id];
@@ -100,17 +192,17 @@ async function boot(vault,months){
    label.append(node('strong','',Object.entries(total).map(([cur,v])=>money(v,cur)).join(' + ')));
    line.append(label,profile.canEdit?dd:node('span','allocation',ownerLabels[dd.value]));box.append(line);for(const r of taxes)appendCharge(box,r);
   }
-  if(other.length){const extra=node('section','extra-charges');extra.append(node('h2','','Intereses y otros cargos'),node('p','','Se muestran aparte y no se suman al reparto de impuestos.'));for(const r of other)appendCharge(extra,r);box.append(extra);}
-  if(!taxes.length&&!other.length)box.append(node('h2','','Cargos del banco'),node('p','','No hay cargos en este cierre.'));
+  if(other.length){const extra=node('section','extra-charges');extra.append(mark(node('h2','','Intereses y otros cargos')),node('p','','Fuera del reparto de impuestos.'));for(const r of other)appendCharge(extra,r);box.append(extra);}
+  if(!taxes.length&&!other.length)box.append(mark(node('h2','','Cargos del banco')),node('p','','No hay cargos en este cierre.'));
  };
- function appendCharge(box,r){const line=node('div','group');line.append(node('span','',r.name),node('strong','amount',money(r.v,r.cur)));box.append(line);}
+ function appendCharge(box,r){const line=node('div','group');line.append(mark(node('span','',r.name)),node('strong','amount',money(r.v,r.cur)));box.append(line);}
  const showRows=()=>{
   const q=filter.value.trim().toLocaleLowerCase('es-AR'),list=find('rows');list.replaceChildren();
   for(const r of data.rows){
    if(!data.hist&&r.holder!==(card==='guido'?'Guido':'María'))continue;
    if(q&&![r.name,r.cat,r.holder,r.review||''].join(' ').toLocaleLowerCase('es-AR').includes(q))continue;
    const row=node('div','row'),left=node('div'),dd=node('select');
-   left.append(node('strong','',r.name),node('span','meta',[r.date,r.holder,r.cat].filter(Boolean).join(' · ')));
+   left.append(mark(node('strong','',r.name),symbol(r.cat)),node('span','meta',[r.date,r.holder,r.cat].filter(Boolean).join(' · ')));
    if(r.review)left.append(node('span','meta warn',r.review));
    if(r.pair)left.append(node('span','meta','Sigue la asignación de la compra original.'));
    else if(r.linked)left.append(node('span','meta','También cambia la devolución asociada.'));
@@ -120,7 +212,7 @@ async function boot(vault,months){
    dd.addEventListener('change',async()=>{if(busy){dd.value=owners[id]||r.owner;return}const key=select.value,v=dd.value,old=owners[id];busy=true;for(const input of list.querySelectorAll('select'))input.disabled=true;select.disabled=true;owners[id]=v;cards();status.textContent='Guardando reparto…';
      try{await saveOwner(key,id,v);status.textContent='Reparto guardado.'}
      catch{if(old)owners[id]=old;else delete owners[id];cards();status.textContent='No se guardó el cambio. Probá de nuevo.'}
-     finally{busy=false;select.disabled=false;showView();}
+     finally{busy=false;select.disabled=false;bank();showView();}
    });row.append(left,node('strong','amount',money(r.v,r.cur)),profile.canEdit?dd:node('span','allocation',ownerLabels[dd.value]));list.append(row);
   }
   if(!list.childElementCount)list.append(node('p','empty','No hay movimientos que coincidan.'));
@@ -137,7 +229,7 @@ async function boot(vault,months){
   for(const [id,title,fields,expenses] of sheets){
    const box=node('form','panel sheet'), values=records[id]||{}, active=editing===id;
    const head=node('div','sheet-head');
-   head.append(node('h2','',title));
+   head.append(mark(node('h2','',title)));
    const action=(text,fn)=>{
     const b=node('button','',text);b.type='button';b.onclick=fn;b.disabled=busy;head.append(b);
    };
@@ -146,7 +238,7 @@ async function boot(vault,months){
    box.append(head);
    for(const [key,label] of Object.entries({...fields,notes:'Notas'})){
     const line=node(active?'label':'div','detail'), value=values[key]||'';
-    line.append(node('span','',label));
+    line.append(mark(node('span','',label)));
     if(active){
      const input=node(key==='notes'?'textarea':'input');
      input.name=key;input.maxLength=key==='notes'?600:140;
@@ -170,12 +262,22 @@ async function boot(vault,months){
      busy=true;message.textContent='Guardando…';
      box.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=true);
      try{
-      const latest=await vault.read('changes/payload');
-      latest.records={...latest.records,[id]:draft};
-      await vault.save(latest);records=latest.records;editing=null;
-      status.textContent='Ficha guardada.';
+      const changed=await update(latest=>{
+       const current={...latest.records?.[id]},details=[];
+       for(const [key,value] of Object.entries(draft)){
+        const before=current[key]||'';
+        if(value===(values[key]||'')||value===before)continue;
+        details.push([fields[key]||'Notas',before,value]);
+        current[key]=value;
+       }
+       if(!details.length)return null;
+       latest.records={...latest.records,[id]:current};
+       return {title:'Ficha · '+title,icon:symbol(title),details};
+      });
+      editing=null;
+      status.textContent=changed?'Ficha guardada.':'Sin cambios.';
      }catch{message.textContent='No se guardó. Revisá la conexión y volvé a intentar.'}
-     finally{busy=false;if(!editing)renderInfo();else box.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=false)}
+     finally{busy=false;bank();if(!editing)renderInfo();else box.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=false)}
     };
    }else{
     box.append(node('h3','','Últimos gastos registrados'));
@@ -184,7 +286,7 @@ async function boot(vault,months){
      if(!month)continue;
      const r=month.rows.find(row=>row.name===name);
      const line=node('div','detail');
-     line.append(node('span','',name+' · '+month.label),node('strong','',money(r.v,r.cur)));
+     line.append(mark(node('span','',name+' · '+month.label)),node('strong','',money(r.v,r.cur)));
      box.append(line);
     }
    }
@@ -193,14 +295,31 @@ async function boot(vault,months){
  };
  const choose=async key=>{
   const initial=++req;status.textContent='Cargando mes…';data=null;filter.value='';find('metrics').replaceChildren();find('summary-note').textContent='';find('groups').replaceChildren();find('rows').replaceChildren();find('bank').replaceChildren();find('card-total').hidden=true;find('card-switcher').hidden=true;find('rows-title').textContent='Movimientos';find('row-hint').textContent='';
-  try{const changes=await vault.read('changes/payload');if(initial!==req)return;records=changes.records||{};data=months[key];owners=changes[key]||{};status.textContent='';find('source').textContent=data.hist?'Historial del Excel. Los importes antiguos están agrupados por concepto.':'Resumen de tarjeta · cierre '+data.close;cards();bank();showView();}
+  try{const changes=await vault.read('changes/payload');if(initial!==req)return;applyChanges(changes);data=months[key];status.textContent='';find('source').textContent=data.hist?'Historial del Excel. Los importes antiguos están agrupados por concepto.':'Resumen de tarjeta · cierre '+data.close;cards();bank();showView();}
   catch{if(initial===req)status.textContent='No se pudo abrir el mes. Cambiá de mes o recargá.'}
  };
- for(const name of ['summary','cards','info'])find('nav-'+name).addEventListener('click',()=>{if(busy)return;view=name;status.textContent='';filter.value='';showView()});
+ for(const name of ['summary','cards','info','activity'])find('nav-'+name).addEventListener('click',()=>{if(busy)return;view=name;status.textContent='';filter.value='';showView();if(view==='activity')refresh()});
  for(const name of ['guido','maria'])find('card-'+name).addEventListener('click',()=>{card=name;filter.value='';showView()});
  select.addEventListener('change',()=>choose(select.value));filter.addEventListener('input',()=>{if(data&&view==='cards')showRows()});select.disabled=true;showView();
- card=profile.person;
- find('profile-name').textContent=profile.canEdit?'Guido':'María · Lectura';
+ function setPerspective(value){
+  selected=card=perspective.value=value;
+  filter.value='';
+  if(data)cards();
+  showView();
+ }
+ function showIdentity(){
+  badge.replaceChildren(icon('person'),people[acting],icon('down'));
+  badge.setAttribute('aria-label','Cambiar perfil. Los cambios se firman como '+people[acting]);
+  setPerspective(acting);
+ }
+ badge.onclick=async()=>{
+  if(busy)return;
+  if(editing){status.textContent='Guardá o cancelá la ficha antes de cambiar de perfil.';view='info';showView();return}
+  acting=await identify(profile.slot,true);
+  showIdentity();badge.focus();
+ };
+ perspective.onchange=()=>setPerspective(perspective.value);
+ showIdentity();
  for(const [id,month] of Object.entries(months).reverse()){
   const option=node('option','',month.label);
   option.value=id;
@@ -208,15 +327,15 @@ async function boot(vault,months){
  }
  select.disabled=false;
  await choose(select.value);
- document.addEventListener('visibilitychange',async()=>{
+ async function refresh(){
   if(document.hidden||busy||!data)return;
-  const current=req;
+  const current=++req;
   try{
    const updates=await vault.read('changes/payload');
    if(current!==req||busy)return;
-   records=updates.records||{};
-   owners=updates[select.value]||{};
+   applyChanges(updates);
    cards();bank();showView();
   }catch{status.textContent='No se pudo actualizar el reparto. Revisá tu conexión.'}
- });
+ }
+ document.addEventListener('visibilitychange',refresh);
 }
