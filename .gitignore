@@ -4,3 +4,5 @@ dist/
 *.pdf
 *.xlsx
 *.csv
+firebase-debug*.log
+*.txt

@@ -2,3 +2,13 @@
 [hidden]{display:none!important}.switcher{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;align-items:center}.switcher button{background:#121d20;color:var(--sub);border:1px solid #4a6365;border-radius:9px;padding:8px 14px;font:inherit;font-weight:650;cursor:pointer;min-height:42px}.switcher button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#102624}.switcher button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.card-total{display:block;font-size:.92rem;margin-top:8px;color:var(--accent);font-variant-numeric:tabular-nums}.card-switcher{padding-bottom:11px;border-bottom:1px solid var(--border)}
 .tax-control label strong{display:block;font-variant-numeric:tabular-nums;margin-top:2px;color:var(--accent)}.tax-control select{min-width:140px}.extra-charges{border-top:1px solid var(--border);padding-top:18px;margin-top:18px}@media(max-width:420px){.tax-control{grid-template-columns:1fr}.tax-control select{width:100%}}
 .account{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:end}.account a{font-size:.875rem;color:var(--sub);text-underline-offset:3px}.account a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.metric small{display:block;color:var(--sub);font-size:.82rem;margin-top:4px}.metric-you{background:#1d3634;border-color:#99eee0!important}.metric-you b{color:#c1ffef}.summary-note{font-size:.88rem;margin:-6px 0 15px}.allocation{justify-self:end;padding:4px 9px;border:1px solid var(--border);border-radius:7px;color:var(--sub);font-size:.88rem}@media(max-width:700px){.allocation{grid-column:1/-1;justify-self:start}}@media(max-width:420px){.mast .brand span{display:none}.account{gap:6px}}
+
+#login{display:grid;min-height:100svh;place-items:center;padding:20px;background:radial-gradient(ellipse at top,#1d3937,transparent 65%)}
+#access{width:min(420px,100%);padding:clamp(22px,5vw,38px);background:var(--panel);border:1px solid var(--border);border-radius:20px;box-shadow:0 16px 55px #0003}
+#access h1{margin:32px 0 0;font-size:1.9rem}
+#access p{color:var(--sub);margin:6px 0 26px}
+#access label{font-weight:600}
+#access input,#access button{display:block;width:100%;font:inherit;padding:13px;border-radius:10px;margin-top:9px}
+#access input{background:#0d1416;border:1px solid #506d70;color:white}
+#access button{border:0;background:var(--accent);color:#102624;font-weight:700;cursor:pointer;margin-top:18px}
+#error:not(:empty){margin-top:12px;color:#ffbfad}

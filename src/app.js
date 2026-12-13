@@ -9,11 +9,29 @@ const calc=(rows,overrides={})=>{
  for(const s of Object.values(C)){let a=Math.ceil(s.shared/2);s.guido+=a;s.maria+=s.shared-a}
  return {C,groups};
 };
-if(typeof module!=='undefined')module.exports={calc,taxRows};
-if(typeof document!=='undefined')boot();
-async function boot(){
+import {openVault} from './vault.mjs';
+
+const form=find('access');
+form.addEventListener('submit',async event=>{
+ event.preventDefault();
+ const button=form.querySelector('button');
+ button.disabled=true;
+ button.textContent='Abriendo…';
+ try{
+  const vault=await openVault(find('code').value.trim());
+  const months=await vault.read('summary');
+  find('code').value='';
+  find('login').hidden=true;
+  find('panel').hidden=false;
+  await boot(vault,months);
+ }catch{
+  find('error').textContent='No se pudo entrar. Revisá la clave y tu conexión.';
+ }finally{button.disabled=false;button.textContent='Entrar'}
+});
+async function boot(vault,months){
  const select=find('month'),status=find('status'),filter=find('filter');
- let months={}, data=null, owners={}, busy=false, req=0, view='summary', card='guido', profile=null;
+ const profile=vault.profile;
+ let data=null, owners={}, busy=false, req=0, view='summary', card='guido';
  const setPressed=(id,active)=>find(id).setAttribute('aria-pressed',String(active));
  const showView=()=>{
   const showingCards=view==='cards';
@@ -35,7 +53,12 @@ async function boot(){
   }
   showRows();
  };
- const api=async (url,opts)=>{const res=await fetch(url,{cache:'no-store',...opts});if(!res.ok)throw Error('No se pudo guardar o abrir.');return res.json()};
+ const saveOwner=async(month,id,owner)=>{
+  const all=await vault.read('changes/payload');
+  all[month]={...all[month],[id]:owner};
+  await vault.save(all);
+  owners={...all[month]};
+ };
  const fmtPair=(C,key)=>[money(C.ARS[key],'ARS'),C.USD[key]!==0?money(C.USD[key],'USD'):''].filter(Boolean);
  const cards=()=>{
   const {C,groups}=calc([...data.rows,...taxRows(data)],owners);
@@ -59,7 +82,7 @@ async function boot(){
    const id=data.taxId;dd.value=owners[id]||'shared';dd.disabled=busy;
    dd.addEventListener('change',async()=>{if(busy){dd.value=owners[id]||'shared';return}const key=select.value,v=dd.value,old=owners[id];
     busy=true;dd.disabled=true;select.disabled=true;owners[id]=v;cards();status.textContent='Guardando reparto…';
-    try{await api('/api/owner',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({month:key,id,owner:v})});status.textContent='Reparto de impuestos guardado.'}
+    try{await saveOwner(key,id,v);status.textContent='Reparto de impuestos guardado.'}
     catch{if(old)owners[id]=old;else delete owners[id];cards();status.textContent='No se guardó el cambio. Probá de nuevo.'}
     finally{busy=false;select.disabled=false;bank();showView();}
    });
@@ -84,7 +107,7 @@ async function boot(){
    for(const [value,label] of Object.entries(ownerLabels)){const o=node('option','',label);o.value=value;dd.append(o)}
    const id=r.pair||r.id; dd.value=owners[id]||r.owner;dd.disabled=!!r.pair||busy;
    dd.addEventListener('change',async()=>{if(busy){dd.value=owners[id]||r.owner;return}const key=select.value,v=dd.value,old=owners[id];busy=true;for(const input of list.querySelectorAll('select'))input.disabled=true;select.disabled=true;owners[id]=v;cards();status.textContent='Guardando reparto…';
-     try{await api('/api/owner',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({month:key,id,owner:v})});status.textContent='Reparto guardado.'}
+     try{await saveOwner(key,id,v);status.textContent='Reparto guardado.'}
      catch{if(old)owners[id]=old;else delete owners[id];cards();status.textContent='No se guardó el cambio. Probá de nuevo.'}
      finally{busy=false;select.disabled=false;showView();}
    });row.append(left,node('strong','amount',money(r.v,r.cur)),profile.canEdit?dd:node('span','allocation',ownerLabels[dd.value]));list.append(row);
@@ -93,11 +116,29 @@ async function boot(){
  };
  const choose=async key=>{
   const initial=++req;status.textContent='Cargando mes…';data=null;filter.value='';find('metrics').replaceChildren();find('summary-note').textContent='';find('groups').replaceChildren();find('rows').replaceChildren();find('bank').replaceChildren();find('card-total').hidden=true;find('card-switcher').hidden=true;find('rows-title').textContent='Movimientos';find('row-hint').textContent='';
-  try{const result=await api('/api/month?m='+encodeURIComponent(key));if(initial!==req)return;data=result.month;owners=result.owners;status.textContent='';find('source').textContent=data.hist?'Historial del Excel. Los importes antiguos están agrupados por concepto.':'Resumen de tarjeta · cierre '+data.close;cards();bank();showView();}
+  try{const changes=await vault.read('changes/payload');if(initial!==req)return;data=months[key];owners=changes[key]||{};status.textContent='';find('source').textContent=data.hist?'Historial del Excel. Los importes antiguos están agrupados por concepto.':'Resumen de tarjeta · cierre '+data.close;cards();bank();showView();}
   catch{if(initial===req)status.textContent='No se pudo abrir el mes. Cambiá de mes o recargá.'}
  };
  for(const name of ['summary','cards'])find('nav-'+name).addEventListener('click',()=>{view=name;filter.value='';showView()});
  for(const name of ['guido','maria'])find('card-'+name).addEventListener('click',()=>{card=name;filter.value='';showView()});
  select.addEventListener('change',()=>choose(select.value));filter.addEventListener('input',()=>{if(data&&view==='cards')showRows()});select.disabled=true;showView();
- try{profile=await api('/api/session');if(profile.person!=='guido'&&profile.person!=='maria')throw Error('Cuenta no habilitada');card=profile.person;find('profile-name').textContent=profile.person==='guido'?'Guido':'María';months=await api('/api/months');for(const [id,label] of Object.entries(months).reverse()){const option=node('option','',label);option.value=id;select.append(option)}select.disabled=false;await choose(select.value)}catch{status.textContent='No se pudieron cargar tus gastos. Volvé a abrir el sitio.'}
+ card=profile.person;
+ find('profile-name').textContent=profile.canEdit?'Guido':'María · Lectura';
+ for(const [id,month] of Object.entries(months).reverse()){
+  const option=node('option','',month.label);
+  option.value=id;
+  select.append(option);
+ }
+ select.disabled=false;
+ await choose(select.value);
+ document.addEventListener('visibilitychange',async()=>{
+  if(document.hidden||busy||!data)return;
+  const current=req;
+  try{
+   const updates=await vault.read('changes/payload');
+   if(current!==req||busy)return;
+   owners=updates[select.value]||{};
+   cards();bank();showView();
+  }catch{status.textContent='No se pudo actualizar el reparto. Revisá tu conexión.'}
+ });
 }

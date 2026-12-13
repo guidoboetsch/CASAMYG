@@ -1,4 +1,4 @@
-name: Publicar acceso a Gastos de casa
+name: Publicar Gastos de casa
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: install -D index.html public/index.html
+      - run: install -D -t public index.html src/style.css src/app.js src/vault.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

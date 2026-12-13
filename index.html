@@ -1,18 +1,23 @@
-<!doctype html>
-<html lang="es-AR">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
-  <meta name="referrer" content="no-referrer">
-  <meta http-equiv="refresh" content="0;url=https://gastos-de-casa-mensual.guidoboetsch.chatgpt.site/">
-  <title>Gastos de casa</title>
-  <style>body{font:1.1rem system-ui;background:#f4f7f5;color:#163a32;margin:15vh auto;padding:1rem;max-width:32rem}a{color:#00604e}</style>
-</head>
+<!doctype html><html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Gastos de casa</title><link rel="stylesheet" href="./style.css"><script src="./app.js" type="module"></script></head>
 <body>
-  <main><h1>Gastos de casa</h1>
-    <p>Si el panel no se abre automáticamente, ingresá con tu cuenta autorizada.</p>
-    <a href="https://gastos-de-casa-mensual.guidoboetsch.chatgpt.site/">Abrir el panel privado</a>
-  </main>
-</body>
-</html>
+<section id="login">
+<form id="access">
+<div class="brand"><span aria-hidden="true">G</span> Gastos de casa</div>
+<h1>Guido y María</h1>
+<p>Ingresá con tu clave personal para ver los gastos del mes.</p>
+<label for="code">Clave personal</label>
+<input type="password" id="code" required autocomplete="current-password" spellcheck="false">
+<button>Entrar</button>
+<div role="alert" id="error"></div>
+</form>
+</section>
+<div id="panel" hidden><header><div class="wrap mast"><span class="brand"><span aria-hidden="true">G</span> Gastos de casa</span><div class="account"><span class="privacy" id="profile-name">Privado</span><a href="./">Salir</a></div></div></header>
+<main class="wrap"><div class="intro"><div><span class="kicker">GUIDO Y MARÍA</span><h1>Gastos del mes</h1><p id="source">Consultá tus cierres y ajustá cómo se reparte cada gasto.</p></div><label class="month">Mes <select id="month"></select></label></div>
+<div id="status" aria-live="polite" role="status"></div>
+<section class="metrics" aria-label="Totales" id="metrics"></section><p class="summary-note" id="summary-note"></p>
+<nav class="switcher" aria-label="Secciones de gastos"><button type="button" id="nav-summary" aria-controls="summary-pane" aria-pressed="true">Resumen</button><button type="button" id="nav-cards" aria-controls="cards-pane" aria-pressed="false">Tarjetas</button></nav>
+<div id="summary-pane"><div class="panel"><h2>Por categoría</h2><div id="groups"></div></div><div class="panel" id="bank"></div></div>
+<section class="panel" id="cards-pane" aria-labelledby="rows-title" hidden>
+<nav class="switcher card-switcher" id="card-switcher" aria-label="Tarjeta" hidden><button type="button" id="card-guido" aria-pressed="true" aria-controls="rows">Tarjeta de Guido</button><button type="button" id="card-maria" aria-pressed="false" aria-controls="rows">Tarjeta de María</button></nav>
+<div class="heading"><div><h2 id="rows-title">Movimientos</h2><p id="row-hint">Elegí a quién le corresponde cada gasto.</p><strong class="card-total" id="card-total" hidden></strong></div><label class="search"><span>Buscar</span><input id="filter" type="search" placeholder="Comercio o categoría"></label></div><div id="rows"></div>
+</section></main><footer class="wrap">Los consumos se mantienen en su moneda original. Los impuestos se reparten en bloque. Los intereses y ajustes se muestran aparte.</footer></div></body></html>

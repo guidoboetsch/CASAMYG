@@ -1,9 +1,9 @@
 # Gastos de casa
 
-[Abrir el panel privado](https://guidoboetsch.github.io/CASAMYG/)
+[Abrir el panel](https://guidoboetsch.github.io/CASAMYG/)
 
-GitHub Pages redirige al panel vigente. La sesión, los movimientos y los cambios de reparto siguen en el servicio privado. Editar este repositorio no actualiza automáticamente ese servicio.
+GitHub Pages sirve la interfaz. El flujo de main publica index.html, style.css, app.js y vault.mjs. Firebase Realtime Database guarda el historial y los repartos cifrados con AES-GCM.
 
-La carpeta src contiene la interfaz y la lógica del servidor. Para compilar usá python build.py con la ruta de un JSON de meses externo al repositorio. El archivo generado en dist incluye los datos y debe mantenerse privado.
+Cada clave personal da acceso directo a su perfil. La clave de edición permite derivar la de lectura. Las reglas de database.rules restringen la escritura de cambios y se administran por separado en Firebase. Los cambios se consultan al abrir un mes y al volver a la pestaña.
 
-El servidor requiere un proxy de confianza que autentique y reemplace las cabeceras de identidad, las variables EDITOR_EMAIL y VIEWER_EMAIL en minúsculas y el almacenamiento EXPENSES. No se debe exponer directamente a internet.
+Mantené las claves y los resúmenes fuera del repositorio. Para sumar meses, actualizá el historial cifrado desde un entorno privado y preservá los identificadores de los movimientos y el registro de cambios.
