@@ -9,8 +9,8 @@ const calc=(rows,overrides={})=>{
  for(const s of Object.values(C)){let a=Math.ceil(s.shared/2);s.guido+=a;s.maria+=s.shared-a}
  return {C,groups};
 };
-import {setupManual,setupImport} from './import.mjs?v=5';
-import {mergeMonths,statementsFor,duplicate} from './statement.mjs?v=5';
+import {setupManual,setupImport} from './import.mjs?v=6';
+import {mergeMonths,statementsFor,duplicate,calendarMonths,houseDate} from './statement.mjs?v=6';
 import {openVault} from './vault.mjs?v=2';
 import {icon,mark,symbol} from './icons.mjs';
 const people={guido:'Guido',maria:'María'};
@@ -82,7 +82,7 @@ async function boot(vault,months,person){
  let imports={},lastState={},archived={};
  const rebuildMonths=()=>{
   const current=select.value;
-  months=mergeMonths(original,imports,archived);
+  months=calendarMonths(mergeMonths(original,imports,archived));
   select.replaceChildren(...Object.keys(months).sort().reverse().map(key=>new Option(months[key].label,key)));
   if(months[current])select.value=current;
   if(data)data=months[select.value];
@@ -146,8 +146,12 @@ async function boot(vault,months,person){
   if(activity)renderActivity();
   find('info-pane').hidden=view!=='info';
   find('summary-pane').hidden=view!=='summary';
-  find('metrics').hidden=find('summary-note').hidden=view!=='summary';
-  find('source').hidden=find('month').closest('.filters').hidden=!personal;
+  const hasMovements=Boolean(data&&(data.rows.length||data.charges.length));
+  find('metrics').hidden=find('summary-note').hidden=view!=='summary'||!hasMovements;
+  find('category-panel').hidden=find('bank').hidden=!hasMovements;
+  find('empty-month').hidden=!data||hasMovements;
+  find('source').hidden=!personal||!hasMovements;
+  find('month').closest('.filters').hidden=!personal;
   document.querySelector('.intro h1').textContent=activity?'Actividad':view==='info'?'Casa y autos':showingCards?'Tarjetas y gastos':'Gastos del mes';
   setPressed('nav-info',view==='info');
   if(view==='info'&&!editing&&data)renderInfo();
@@ -342,7 +346,7 @@ async function boot(vault,months,person){
  }
  const choose=async (initialLoad=false)=>{
   const initial=++req;status.textContent='Cargando mes…';data=null;filter.value='';find('metrics').replaceChildren();find('summary-note').textContent='';find('groups').replaceChildren();find('rows').replaceChildren();find('bank').replaceChildren();find('card-total').hidden=true;find('card-switcher').hidden=true;find('rows-title').textContent='Movimientos';find('row-hint').textContent='';
-  try{const changes=await vault.read('changes/payload');if(initial!==req)return;applyChanges(changes);if(initialLoad)select.selectedIndex=0;data=months[select.value];owners=changes[select.value]||{};status.textContent='';renderMonth();}
+  try{const changes=await vault.read('changes/payload');if(initial!==req)return;applyChanges(changes);if(initialLoad)select.value=houseDate().slice(0,7);data=months[select.value];owners=changes[select.value]||{};status.textContent='';renderMonth();}
   catch{if(initial===req)status.textContent='No se pudo abrir el mes. Cambiá de mes o recargá.'}
  };
  for(const name of ['summary','cards','info','activity'])find('nav-'+name).addEventListener('click',()=>{if(busy)return;view=name;status.textContent='';filter.value='';showView();if(view==='activity')refresh()});
@@ -374,7 +378,7 @@ async function boot(vault,months,person){
  const pdfExists=(items,removed,digest,except)=>Object.entries(items||{}).some(([id,batch])=>
   id!==except&&!removed?.[id]&&!batch.manual&&(batch.digest||id)===digest
  );
- const previewMonths=except=>except?mergeMonths(original,imports,{...archived,[except]:true}):months;
+ const previewMonths=except=>mergeMonths(original,imports,except?{...archived,[except]:true}:archived);
  const statementDate=statement=>statement.close.split('-').reverse().join('/');
  const entryOptions={
   money,getActor:()=>people[acting],getMonth:()=>select.value,getMonths:previewMonths,

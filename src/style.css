@@ -224,3 +224,120 @@ body:has(#review[open]){overflow:hidden}
 .statement-entry{display:flex;align-items:center;flex-wrap:wrap;gap:8px;border-top:1px solid var(--border);padding:12px 0}
 .statement-entry>div{flex:1 1 220px;min-width:0}
 #replace-notice{padding:9px 12px;background:#f2f6ed;border-radius:8px}
+
+
+.visually-hidden {
+ position:absolute;
+ width:1px;
+ height:1px;
+ padding:0;
+ overflow:hidden;
+ clip-path:inset(50%);
+ white-space:nowrap;
+}
+.theme-control select {
+ min-height:36px;
+ padding:5px 28px 5px 10px;
+ border-radius:20px;
+ background-position:right 7px center;
+ font-size:.875rem;
+ cursor:pointer;
+}
+#login {
+ position:relative;
+ padding-top:max(60px, env(safe-area-inset-top));
+}
+.theme-login {
+ position:absolute;
+ right:max(16px, env(safe-area-inset-right));
+ top:max(12px, env(safe-area-inset-top));
+}
+@media(max-width:360px){
+ .mast {
+  gap:6px;
+  flex-wrap:wrap;
+  padding-block:8px;
+ }
+}
+
+:root[data-theme="night"] {
+ color-scheme:dark;
+ color:#f1ede2;
+ background:#171c19;
+ --panel:#232c25;
+ --border:#465248;
+ --sub:#c5cec3;
+ --accent:#b8d8bd;
+ --field:#1b241e;
+ --field-border:#697a6b;
+ --header:#202923;
+ --tint:#303f33;
+ --active:#3d6049;
+ --warm:#ffc196;
+ --warning:#ffb8a0;
+ --backdrop:#0a0d0bcc;
+}
+[data-theme="night"] header,
+[data-theme="night"] :is(#manual,#review,#statements,.pdf-head,.pdf-foot) {
+ background:var(--header);
+}
+[data-theme="night"] :is(h1,h2,.brand) {color:var(--accent)}
+[data-theme="night"] :is(.kicker,.sheet h3,#review summary) {color:var(--warm)}
+[data-theme="night"] :is(.warn,#error,.draft small,.detail .warn) {color:var(--warning)}
+[data-theme="night"] :is(.detail strong,select,input,textarea) {color:#f1ede2}
+[data-theme="night"] .detail .pending {color:var(--sub)}
+[data-theme="night"] :is(select,input,textarea) {background-color:var(--field);border-color:var(--field-border)}
+[data-theme="night"] select {
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23b8d8bd' stroke-width='1.6' fill='none'/%3E%3C/svg%3E");
+}
+[data-theme="night"] :is(.switcher button,.choices button) {
+ background:var(--panel);
+ border-color:var(--field-border);
+}
+[data-theme="night"] :is(#profile-name,#open-pdf,#review button,#manage-statements,#statements button,.debt-toggle,.sheet button) {
+ background:var(--tint);
+ border-color:var(--field-border);
+}
+[data-theme="night"] #pdf-file::file-selector-button {
+ background:var(--tint);
+ border-color:var(--field-border);
+}
+[data-theme="night"] :is(.brand span,.choices span,#open-manual,#manual button,#review #confirm-pdf,.sheet .save) {
+ background:var(--active);
+ color:#fffdf5;
+}
+[data-theme="night"] .switcher button[aria-pressed="true"],
+[data-theme="night"] .metric-you {
+ background:var(--active);
+ border-color:#8ca892!important;
+ color:#fffdf5;
+}
+[data-theme="night"] :is(#manual #cancel-expense,#replace-notice,.draft.skipped,.choices button:hover,#profile-name:hover) {
+ background:var(--tint);
+}
+[data-theme="night"] :is(#manual,#review,#statements)::backdrop {background:var(--backdrop)}
+[data-theme="night"] #login {
+ background:radial-gradient(ellipse at top left,#2d382e,transparent 64%),#171c19;
+}
+[data-theme="night"] .welcome {
+ background:var(--panel);
+ border-color:var(--border);
+ box-shadow:0 24px 64px #0006;
+}
+[data-theme="night"] .postcard {background:#344436}
+[data-theme="night"] .postcard svg {filter:brightness(.8)}
+[data-theme="night"] #memory {background:#37473b}
+[data-theme="night"] #access button,
+[data-theme="night"] .choices button+button span {background:#a65137}
+[data-theme="night"] #access button:hover {background:#8b412c}
+[data-theme="night"] :where(.marked,.event)>.glyph {
+ color:#d5e8d7;
+ background:#375543;
+}
+[data-theme="night"] :where(.marked,.event)>:is(.gift,.heart,.alarm,.home) {color:#ffcfb3;background:#624538}
+[data-theme="night"] :where(.marked,.event)>:is(.car,.wifi,.screen,.card) {color:#b8e0ee;background:#324f5b}
+[data-theme="night"] :where(.marked,.event)>:is(.shield,.case,.people) {color:#e6d3f8;background:#51445e}
+[data-theme="night"] :where(.marked,.event)>:is(.unknown,.percent,.receipt) {color:#f5d49e;background:#57482b}
+[data-theme="night"] :is(.metric,.detail,h2.marked) .glyph {background:none;color:inherit}
+
+#empty-month{grid-column:1/-1}

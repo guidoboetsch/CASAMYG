@@ -153,6 +153,30 @@ export function statementsFor(base,imports,month){
  return statements;
 }
 
+const dateInBuenosAires=new Intl.DateTimeFormat('es-AR',{
+ timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'
+});
+export function houseDate(now=new Date()){
+ const parts=dateInBuenosAires.formatToParts(now);
+ const part=type=>parts.find(value=>value.type===type).value;
+ return [part('year'),part('month'),part('day')].join('-');
+}
+
+function emptyMonth(key){
+ const label=new Date(key+'-01T12:00:00Z').toLocaleString('es-AR',{
+  timeZone:'UTC',month:'long',year:'numeric'
+ }).replace(' de ',' ');
+ return {label:label[0].toUpperCase()+label.slice(1),taxId:key+'-tax',close:null,rows:[],charges:[]};
+}
+
+export function calendarMonths(months,today=houseDate()){
+ const current=today.slice(0,7);
+ const next=new Date(current+'-01T12:00:00Z');
+ next.setUTCMonth(next.getUTCMonth()+1);
+ const following=next.toISOString().slice(0,7);
+ return {[current]:emptyMonth(current),[following]:emptyMonth(following),...months};
+}
+
 export function mergeMonths(base,imports={},archived={}){
  const result={...base};
  for(const [key,month] of Object.entries(base)){
@@ -162,9 +186,8 @@ export function mergeMonths(base,imports={},archived={}){
  }
  for(const [id,batch] of Object.entries(imports)){
   const {close,items}=batch, key=close.slice(0,7), previous=result[key];
-  const label=new Date(close+'T12:00:00').toLocaleString('es-AR',{month:'long',year:'numeric'}).replace(' de ',' ');
   const inactive=archived[id];
-  const m=result[key]={label:label[0].toUpperCase()+label.slice(1),taxId:key+'-tax',...previous,
+  const m=result[key]={...(previous||emptyMonth(key)),
    close:previous?.close||(!batch.manual&&!inactive?close.split('-').reverse().join('/'):null),
    rows:[...previous?.rows||[]],charges:[...previous?.charges||[]]};
   if(inactive)continue;

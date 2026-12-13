@@ -1,6 +1,10 @@
-<!doctype html><html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Nuestra Casa</title><link rel="icon" type="image/svg+xml" href="./casa.svg"><link rel="stylesheet" href="./style.css?v=5"><script src="./app.js?v=5" type="module"></script></head>
+<!doctype html><html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Nuestra Casa</title><link rel="icon" type="image/svg+xml" href="./casa.svg"><script src="./theme.js"></script><link rel="stylesheet" href="./style.css?v=6"><script src="./app.js?v=6" type="module"></script></head>
 <body>
 <section id="login">
+<label class="theme-control theme-login">
+ <span class="visually-hidden">Modo de visualización</span>
+ <select data-theme-select><option value="day">Día</option><option value="night">Noche</option></select>
+</label>
 <div class="welcome"><div class="postcard" aria-hidden="true">
 <svg viewBox="0 0 460 350" xmlns="http://www.w3.org/2000/svg">
 <defs>
@@ -52,7 +56,10 @@
  <a href="./">Volver al ingreso</a>
 </section></div>
 </section>
-<div id="panel" hidden><header><div class="wrap mast"><span class="brand"><span aria-hidden="true">♡</span> Nuestra casa</span><div class="account"><button id="profile-name" title="Cambiar quién está usando la página"></button><a href="./">Salir</a></div></div></header>
+<div id="panel" hidden><header><div class="wrap mast"><span class="brand"><span aria-hidden="true">♡</span> Nuestra casa</span><div class="account"><label class="theme-control">
+ <span class="visually-hidden">Modo de visualización</span>
+ <select data-theme-select><option value="day">Día</option><option value="night">Noche</option></select>
+</label><button id="profile-name" title="Cambiar quién está usando la página"></button><a href="./">Salir</a></div></div></header>
 <main class="wrap"><div class="intro"><figure id="memory" hidden><img id="portrait" alt="Guido y María frente a su casa"></figure><div class="intro-copy"><span class="kicker">GUIDO Y MARÍA</span><h1>Gastos del mes</h1><p id="source">Consultá tus cierres y ajustá cómo se reparte cada gasto.</p></div><div class="filters"><label class="month">Ver como<select id="perspective"><option value="guido">Guido</option><option value="maria">María</option></select></label><label class="month">Mes <select id="month"></select></label></div></div>
 <nav class="switcher" aria-label="Secciones de gastos"><button type="button" id="nav-summary" aria-controls="summary-pane" aria-pressed="true">Resumen</button><button type="button" id="nav-cards" aria-controls="cards-pane" aria-pressed="false">Tarjetas</button><button type="button" id="nav-info" aria-controls="info-pane" aria-pressed="false">Casa y autos</button><button type="button" id="nav-activity" aria-controls="activity-pane" aria-pressed="false">Actividad</button></nav>
 <div id="status" aria-live="polite" role="status"></div>
@@ -99,7 +106,7 @@
  <div id="events"></div>
 </section>
 <section id="info-pane" hidden aria-label="Datos de la casa y los autos"></section>
-<div id="summary-pane"><div class="panel"><h2>Por categoría</h2><div id="groups"></div></div><div class="panel" id="bank"></div></div>
+<div id="summary-pane"><div id="empty-month" class="panel" hidden><h2>Este mes todavía está vacío</h2><p>Usá «Agregar gasto» o «Importar PDF» para empezar.</p></div><div id="category-panel" class="panel"><h2>Por categoría</h2><div id="groups"></div></div><div class="panel" id="bank"></div></div>
 <dialog id="statements" aria-labelledby="statements-title">
  <div class="pdf-head"><h2 id="statements-title">Resúmenes del mes</h2><button type="button" id="close-statements">Cerrar</button></div>
  <p id="statement-status" role="status"></p>

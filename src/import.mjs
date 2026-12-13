@@ -1,4 +1,4 @@
-import {parseLines,pageLines,cents,duplicate,carryReparto} from './statement.mjs?v=5';
+import {parseLines,pageLines,cents,duplicate,carryReparto,houseDate} from './statement.mjs?v=6';
 import {icon} from './icons.mjs';
 
 async function extract(file){
@@ -191,8 +191,7 @@ export function setupManual({getActor,getMonth,getMonths,commit,money}){
  }
  $('open-manual').onclick=()=>{
   form.reset();
-  const now=new Date();
-  const today=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  const today=houseDate();
   fields.date.value=getMonth()===today.slice(0,7)?today:getMonth()+'-01';
   fields.payer.value=getActor();
   preview();dialog.showModal();

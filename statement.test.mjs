@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseLines,cents,duplicate,mergeMonths,pageLines,statementsFor,carryReparto} from './src/statement.mjs';
+import {parseLines,cents,duplicate,mergeMonths,pageLines,statementsFor,carryReparto,calendarMonths,houseDate} from './src/statement.mjs';
 
 const parse=(...lines)=>parseLines(lines.map(text=>({text,page:1})));
 test('El cierre actual define el mes y cada subtotal identifica al titular sin sumarse',()=>{
@@ -68,4 +68,15 @@ test('Reemplazar el Visa original deja los gastos manuales y los otros resúmene
  const incoming={...expense,id:'new',kind:'expense',cat:'Por identificar'};
  assert.equal(carryReparto([incoming],[expense],{'card-1':'guido'})[0].owner,'guido');
  assert.equal(carryReparto([incoming,incoming],[expense],{})[0].cat,'Por identificar');
+});
+
+
+test('El calendario ofrece el mes actual y el siguiente incluso al cambiar de año',()=>{
+ const today=houseDate(new Date('2027-01-01T02:50:00Z'));
+ assert.equal(today,'2026-12-31');
+ const december={rows:[{id:'existing'}],charges:[],label:'Diciembre 2026'};
+ const months=calendarMonths({'2026-12':december},today);
+ assert.equal(months['2026-12'],december);
+ assert.equal(months['2027-01'].label,'Enero 2027');
+ assert.equal(months['2027-01'].rows.length,0);
 });
