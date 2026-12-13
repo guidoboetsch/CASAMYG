@@ -77,9 +77,6 @@ form.addEventListener('submit',async event=>{
     const placeholder=picker.querySelector('[data-person="'+name+'"] span');
     if(illustrations[name])placeholder.replaceWith(profilePicture(illustrations[name]));
    }
-   const house=find('identity-house');
-   house.src=illustrations.casa;
-   house.hidden=false;
   }
   find('code').value='';
   const person=await identify(vault.profile.slot);

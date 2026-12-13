@@ -12,10 +12,7 @@ header{background:#fffcf6}
 #login{min-height:100svh;display:grid;place-items:center;padding:26px;background:radial-gradient(ellipse at top left,#f5dfc4,transparent 62%),#f9f3e8}
 .welcome{width:min(980px,100%);display:grid;grid-template-columns:1.12fr 1fr;align-items:center;background:#fffdf7;overflow:hidden;border:1px solid #e7d9c5;border-radius:28px;box-shadow:0 24px 64px #69412114}
 .postcard{background:#f1e5cf;height:100%;display:grid;align-items:center;padding:38px 22px}
-.postcard svg{display:block;width:100%}
-#identity-house{display:block;width:100%;border-radius:12px;object-fit:contain}
-.postcard:has(#identity-house:not([hidden])) svg{display:none}
-@media(max-width:700px){#identity-house{max-height:28svh}}
+.postcard-image{display:block;width:100%;height:auto;border-radius:12px;object-fit:contain}
 #access{padding:clamp(32px,5vw,72px) clamp(24px,4.5vw,60px)}
 #access h1{font-size:clamp(2.5rem,4vw,3.6rem);margin:14px 0}
 #access p{margin-bottom:32px}
@@ -49,7 +46,7 @@ header{background:#fffcf6}
  .welcome{max-width:420px;grid-template-columns:1fr;border-radius:22px}
  #login{padding:16px}
  .postcard{padding:10px;justify-items:center}
- .postcard svg{max-height:28svh}
+ .postcard-image{max-height:28svh}
  #access{padding:26px}
  #access p{margin-bottom:18px}
  .intro{display:grid;grid-template-columns:110px 1fr;gap:18px;padding:26px 0 0}
@@ -330,7 +327,6 @@ body:has(#review[open]){overflow:hidden}
  box-shadow:0 24px 64px #0006;
 }
 [data-theme="night"] .postcard {background:#344436}
-[data-theme="night"] .postcard svg {filter:brightness(.8)}
 [data-theme="night"] #memory {background:#37473b}
 [data-theme="night"] #access button,
 [data-theme="night"] .choices button+button span {background:#a65137}
