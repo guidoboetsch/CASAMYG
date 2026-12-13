@@ -37,3 +37,12 @@ test('Importar suma consumos e impuestos una vez sin alterar la base',()=>{
  assert.ok(duplicate(items[0],month));
  assert.ok(!duplicate({...items[0],cur:'USD'},month));
 });
+
+test('Visa con cierre en otra línea, pago mínimo y cargos repetidos en el detalle',()=>{
+ const lines=['IIBB PERCEP-CABA 2% 20,00','IIBB PERCEP-CABA 2% 30,00','IVA RG 4240 21% 40,00','INTERESES FINANCIACION $ 12,00'];
+ const {close,entries}=parse('CIERRE ACTUAL VENCIMIENTO ACTUAL SALDO ACTUAL $ PAGO MÍNIMO $',
+  '26-Nov-26 09-Dic-26 2.000,00 250,00',...lines,'FECHA DESCRIPCIÓN NRO. CUPÓN PESOS DÓLARES',
+  '10-Nov-26 COMERCIO 123456 800,00','FECHA DESCRIPCIÓN PESOS DÓLARES',...lines.map(line=>'26-Nov-26 '+line));
+ assert.equal(close,'2026-11-26');
+ assert.deepEqual(entries.map(r=>[r.name,r.v]),[['COMERCIO',80000],['Percepciones IIBB',5000],['IVA RG 4240',4000],['INTERESES FINANCIACION',1200]]);
+});

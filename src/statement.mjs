@@ -32,10 +32,22 @@ const categories=[
  [/HOTEL|AIRBNB|BOOKING/,'Ocio y alojamiento']
 ];
 export function parseLines(lines){
- let close='', holder='', usdX, arsX, ignored=0, lastMonth='';
+ let close='', holder='', usdX, arsX, ignored=0, lastMonth='', closingPage, coupon=false;
  const entries=[],unread=[];
  for(const line of lines){
   const text=line.text.replace(/\s+/g,' ').trim(), norm=clean(text);
+  if(/^CIERRE ACTUAL\s+VENCIMIENTO ACTUAL/.test(norm)){
+   closingPage=line.page;
+   continue;
+  }
+  if(closingPage && line.page===closingPage){
+   const first=dateAtStart(text);
+   if(first?.year && dateAtStart(first.rest)){
+    close=first.year+'-'+first.date.slice(3)+'-'+first.date.slice(0,2);
+    closingPage=null;
+    continue;
+   }
+  }
   if(!close){
    const hit=norm.match(/(?:^|\s)(?:FECHA (?:DE )?)?CIERRE(?: ACTUAL| DEL RESUMEN)?\s*[:\-]?\s*(\d.+)/);
    if(hit&&!/(PROXIMO|ANTERIOR)$/.test(norm.slice(0,hit.index).trim())){
@@ -52,6 +64,7 @@ export function parseLines(lines){
   }
   if(who&&/TARJETA|TITULAR|ADICIONAL|CONSUMOS DE/.test(norm)&&!/^\d/.test(norm)){holder=who;continue}
   if(/PESOS|ARS\b/.test(norm)&&/DOLARES|USD\b/.test(norm)&&!/\d/.test(norm)){
+   coupon=norm.includes("CUPON");
    arsX=line.parts?.find(t=>/PESOS|ARS\b/.test(clean(t.str)))?.x;
    usdX=line.parts?.find(t=>/DOLARES|USD\b/.test(clean(t.str)))?.x;
    continue;
@@ -68,7 +81,8 @@ export function parseLines(lines){
   if(d)lastMonth=d.date.slice(3);
   const body=(d?.rest??text).replace(/^(?:[A-Z]?\d{4,12}\s+)?(?:K\s+|[*+#º°]+)?\s*/,'').trim();
   const match=body.match(amountRE);
-  const title=match?body.slice(0,match.index).trim():body;
+  let title=match?body.slice(0,match.index).trim():body;
+  if(coupon)title=title.replace(/\s+\d{6}$/,'');
   const key=clean(title);
   if(skip.test(norm)||/^(?:PAGOS?(?:\s|$)|DEBITO DE PAGO|SU PAGO|PAGO MINIMO)/.test(key)){if(match)ignored++;continue}
   const kind=tax.test(key)?'tax':interest.test(key)?'interest':'expense';
@@ -84,7 +98,24 @@ export function parseLines(lines){
   entries.push({name:title,date:d?.date||'',v,cur:dollar?'USD':'ARS',kind,holder,
    cat:categories.find(([re])=>re.test(key))?.[1]||'Por identificar',owner:'shared',page:line.page});
  }
- return {close,entries,ignored,unread};
+ // Visa prints undated charges in the overview and repeats them in the dated detail.
+ const key=r=>JSON.stringify([r.kind,r.name,r.cur,r.v]);
+ const dated=new Set(entries.filter(r=>r.date&&r.kind!=='expense').map(key));
+ const result=[],groups=new Map();
+ for(const r of entries){
+  if(!r.date&&dated.has(key(r)))continue;
+  if(r.kind!=='expense')r.holder='';
+  const group=r.kind==='tax'&&(/^IIBB PERCEP/i.test(r.name)?'Percepciones IIBB':/^IVA RG 4240\b/i.test(r.name)?'IVA RG 4240':'');
+  if(!group){result.push(r);continue}
+  const id=[group,r.cur,r.date].join('|');
+  if(!groups.has(id)){
+   const taxRow={...r,name:group,v:0};
+   groups.set(id,taxRow);
+   result.push(taxRow);
+  }
+  groups.get(id).v+=r.v;
+ }
+ return {close,entries:result,ignored,unread};
 }
 
 export function pageLines(items,page){
