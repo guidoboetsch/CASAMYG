@@ -1,0 +1,6 @@
+dist/
+.env*
+*.json
+*.pdf
+*.xlsx
+*.csv
