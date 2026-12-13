@@ -152,7 +152,7 @@ async function boot(vault,months,person){
   find('prior-debts').hidden=!prior.length;
   find('prior-rows').replaceChildren(...prior.map(priorDebtRow));
   const hasMovements=Boolean(data&&(data.rows.length||data.charges.length));
-  find('metrics').hidden=find('summary-note').hidden=view!=='summary'||!hasMovements;
+  find('metrics').hidden=view!=='summary'||!hasMovements;
   find('category-panel').hidden=find('bank').hidden=!hasMovements;
   find('empty-month').hidden=!data||hasMovements;
   find('empty-month').querySelector('h2').textContent=data?.reference?'Sin cierres de tarjeta ni gastos manuales este mes':'Este mes todavía está vacío';
@@ -189,7 +189,6 @@ async function boot(vault,months,person){
   const self=selected, other=self==='guido'?'maria':'guido', otherName=other==='maria'?'María':'Guido';
   const items=[['Parte de '+people[self],self,'Gastos propios y mitad de lo compartido.'],['Parte de '+otherName,other,'Gastos propios y mitad de lo compartido.'],['Total del mes','total','Suma de los importes asignados a los dos.'],['Compartidos','shared','Importe total, antes de dividirlo.']];
   find('metrics').replaceChildren(...items.map(([label,key,note],i)=>{const d=node('div','metric'+(i===0?' metric-you':''));d.append(mark(node('span','',label),['person','person','wallet','people'][i]),...fmtPair(C,key).map(v=>node('b','',v)),node('small','',note));return d}));
-  find('summary-note').textContent=data.hist?'Este reparto incluye el Excel y los gastos manuales. No indica cuánto quedó pendiente de pagar.':'El reparto no descuenta pagos ni indica cuánto queda por transferir.';
   find('groups').replaceChildren(...[...groups.entries()].sort((a,b)=>b[1].ARS-a[1].ARS||b[1].USD-a[1].USD).map(([label,a])=>{const d=node('div','group');d.append(mark(node('span','',label)),node('strong','amount',[a.ARS?money(a.ARS,'ARS'):'',a.USD?money(a.USD,'USD'):''].filter(Boolean).join(' + ')||money(0,'ARS')));return d}));
  };
  const bank=()=>{
@@ -378,7 +377,7 @@ async function boot(vault,months,person){
   cards();bank();showView();
  }
  const choose=async (initialLoad=false)=>{
-  const initial=++req;status.textContent='Cargando mes…';data=null;find('missing-close').hidden=true;find('excel-reference').hidden=true;find('excel-reference').open=false;find('prior-debts').hidden=true;filter.value='';find('metrics').replaceChildren();find('summary-note').textContent='';find('groups').replaceChildren();find('rows').replaceChildren();find('bank').replaceChildren();find('card-total').hidden=true;find('card-switcher').hidden=true;find('rows-title').textContent='Movimientos';find('row-hint').textContent='';
+  const initial=++req;status.textContent='Cargando mes…';data=null;find('missing-close').hidden=true;find('excel-reference').hidden=true;find('excel-reference').open=false;find('prior-debts').hidden=true;filter.value='';find('metrics').replaceChildren();find('groups').replaceChildren();find('rows').replaceChildren();find('bank').replaceChildren();find('card-total').hidden=true;find('card-switcher').hidden=true;find('rows-title').textContent='Movimientos';find('row-hint').textContent='';
   try{const changes=await vault.read('changes/payload');if(initial!==req)return;applyChanges(changes);if(initialLoad)select.value=houseDate().slice(0,7);data=months[select.value];owners=changes[select.value]||{};status.textContent='';renderMonth();}
   catch{if(initial===req)status.textContent='No se pudo abrir el mes. Cambiá de mes o recargá.'}
  };
