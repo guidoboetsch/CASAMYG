@@ -23,20 +23,31 @@ form.addEventListener('submit',async event=>{
   find('code').value='';
   find('login').hidden=true;
   find('panel').hidden=false;
+  vault.read('portrait').then(blob=>{
+   find('portrait').src=URL.createObjectURL(blob);
+   find('memory').hidden=false;
+  }).catch(()=>{ /* La foto es opcional para consultar gastos. */ });
   await boot(vault,months);
  }catch{
   find('error').textContent='No se pudo entrar. Revisá la clave y tu conexión.';
- }finally{button.disabled=false;button.textContent='Entrar'}
+ }finally{button.disabled=false;button.textContent='Entrar a casa'}
 });
 async function boot(vault,months){
  const select=find('month'),status=find('status'),filter=find('filter');
  const profile=vault.profile;
+ let records={}, editing=null;
  let data=null, owners={}, busy=false, req=0, view='summary', card='guido';
  const setPressed=(id,active)=>find(id).setAttribute('aria-pressed',String(active));
  const showView=()=>{
   const showingCards=view==='cards';
-  find('summary-pane').hidden=showingCards;find('cards-pane').hidden=!showingCards;
-  setPressed('nav-summary',!showingCards);setPressed('nav-cards',showingCards);
+  find('info-pane').hidden=view!=='info';
+  find('summary-pane').hidden=view!=='summary';
+  find('metrics').hidden=find('summary-note').hidden=find('source').hidden=select.parentElement.hidden=view==='info';
+  document.querySelector('.intro h1').textContent=view==='info'?'Casa y autos':'Gastos del mes';
+  setPressed('nav-info',view==='info');
+  if(view==='info'&&!editing&&data)renderInfo();
+  find('cards-pane').hidden=!showingCards;
+  setPressed('nav-summary',view==='summary');setPressed('nav-cards',showingCards);
   if(!showingCards||!data){find('rows').replaceChildren();return;}
   const holder=card==='guido'?'Guido':'María';
   find('card-switcher').hidden=!!data.hist;
@@ -114,12 +125,78 @@ async function boot(vault,months){
   }
   if(!list.childElementCount)list.append(node('p','empty','No hay movimientos que coincidan.'));
  };
+ const vehicle={model:'Modelo y año',plate:'Patente',insurance:'Aseguradora',policy:'Póliza',expires:'Vencimiento del seguro',vtv:'Vencimiento de VTV',service:'Próximo service',assistance:'Auxilio mecánico'};
+ const sheets=[
+  ['house','Casa',{address:'Dirección',electric:'Luz',gas:'Gas',water:'Agua',internet:'Internet y TV',alarm:'Alarma',insurance:'Seguro de hogar',expires:'Vencimiento del seguro',contact:'Contacto útil'},['Flow Donizetti','Personal Donizetti','Alarma Verisure']],
+  ['fiat','Fiat',vehicle,['Seguro Fiat']],
+  ['peugeot','Peugeot',vehicle,['Seguro Peugeot']]
+ ];
+ const renderInfo=()=>{
+  const container=find('info-pane');
+  container.replaceChildren();
+  for(const [id,title,fields,expenses] of sheets){
+   const box=node('form','panel sheet'), values=records[id]||{}, active=editing===id;
+   const head=node('div','sheet-head');
+   head.append(node('h2','',title));
+   const action=(text,fn)=>{
+    const b=node('button','',text);b.type='button';b.onclick=fn;b.disabled=busy;head.append(b);
+   };
+   if(profile.canEdit&&!editing)action('Editar',()=>{editing=id;renderInfo()});
+   if(active)action('Cancelar',()=>{editing=null;renderInfo()});
+   box.append(head);
+   for(const [key,label] of Object.entries({...fields,notes:'Notas'})){
+    const line=node(active?'label':'div','detail'), value=values[key]||'';
+    line.append(node('span','',label));
+    if(active){
+     const input=node(key==='notes'?'textarea':'input');
+     input.name=key;input.maxLength=key==='notes'?600:140;
+     if(['expires','vtv'].includes(key))input.type='date';
+     input.value=value;line.append(input);
+    }else{
+     const date=value&&['expires','vtv'].includes(key);
+     const item=node('strong',value?'':'pending',date?value.split('-').reverse().join('/'):value||'Sin cargar');
+     if(date&&new Date(value+'T23:59:59')<new Date()){item.className='warn';item.append(' · Vencido')}
+     line.append(item);
+    }
+    box.append(line);
+   }
+   if(active){
+    const submit=node('button','save','Guardar cambios');submit.type='submit';
+    const message=node('div','feedback');message.setAttribute('role','status');
+    box.append(submit,message);
+    box.onsubmit=async event=>{
+     event.preventDefault();if(busy)return;
+     const draft=Object.fromEntries(new FormData(box));
+     busy=true;message.textContent='Guardando…';
+     box.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=true);
+     try{
+      const latest=await vault.read('changes/payload');
+      latest.records={...latest.records,[id]:draft};
+      await vault.save(latest);records=latest.records;editing=null;
+      status.textContent='Ficha guardada.';
+     }catch{message.textContent='No se guardó. Revisá la conexión y volvé a intentar.'}
+     finally{busy=false;if(!editing)renderInfo();else box.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=false)}
+    };
+   }else{
+    box.append(node('h3','','Últimos gastos registrados'));
+    for(const name of expenses){
+     const month=Object.values(months).reverse().find(m=>m.rows.some(r=>r.name===name));
+     if(!month)continue;
+     const r=month.rows.find(row=>row.name===name);
+     const line=node('div','detail');
+     line.append(node('span','',name+' · '+month.label),node('strong','',money(r.v,r.cur)));
+     box.append(line);
+    }
+   }
+   container.append(box);
+  }
+ };
  const choose=async key=>{
   const initial=++req;status.textContent='Cargando mes…';data=null;filter.value='';find('metrics').replaceChildren();find('summary-note').textContent='';find('groups').replaceChildren();find('rows').replaceChildren();find('bank').replaceChildren();find('card-total').hidden=true;find('card-switcher').hidden=true;find('rows-title').textContent='Movimientos';find('row-hint').textContent='';
-  try{const changes=await vault.read('changes/payload');if(initial!==req)return;data=months[key];owners=changes[key]||{};status.textContent='';find('source').textContent=data.hist?'Historial del Excel. Los importes antiguos están agrupados por concepto.':'Resumen de tarjeta · cierre '+data.close;cards();bank();showView();}
+  try{const changes=await vault.read('changes/payload');if(initial!==req)return;records=changes.records||{};data=months[key];owners=changes[key]||{};status.textContent='';find('source').textContent=data.hist?'Historial del Excel. Los importes antiguos están agrupados por concepto.':'Resumen de tarjeta · cierre '+data.close;cards();bank();showView();}
   catch{if(initial===req)status.textContent='No se pudo abrir el mes. Cambiá de mes o recargá.'}
  };
- for(const name of ['summary','cards'])find('nav-'+name).addEventListener('click',()=>{view=name;filter.value='';showView()});
+ for(const name of ['summary','cards','info'])find('nav-'+name).addEventListener('click',()=>{if(busy)return;view=name;status.textContent='';filter.value='';showView()});
  for(const name of ['guido','maria'])find('card-'+name).addEventListener('click',()=>{card=name;filter.value='';showView()});
  select.addEventListener('change',()=>choose(select.value));filter.addEventListener('input',()=>{if(data&&view==='cards')showRows()});select.disabled=true;showView();
  card=profile.person;
@@ -137,6 +214,7 @@ async function boot(vault,months){
   try{
    const updates=await vault.read('changes/payload');
    if(current!==req||busy)return;
+   records=updates.records||{};
    owners=updates[select.value]||{};
    cards();bank();showView();
   }catch{status.textContent='No se pudo actualizar el reparto. Revisá tu conexión.'}

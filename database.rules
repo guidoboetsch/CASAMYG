@@ -5,6 +5,7 @@
     },
     "homes": {
       "$home": {
+        "portrait": { ".read": "$home === root.child('home').val()" },
         "summary": { ".read": "$home === root.child('home').val()" },
         "changes": {
           "payload": { ".read": "$home === root.child('home').val()" },

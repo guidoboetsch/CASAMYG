@@ -42,6 +42,7 @@ export async function openVault(code) {
     if (raw === null && path === 'changes/payload') return {};
     const [iv,text] = raw.split(':').map(decode);
     const plain = await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:bytes(path)},key,text);
+    if (path === 'portrait') return new Blob([plain],{type:'image/jpeg'});
     return JSON.parse(new TextDecoder().decode(plain));
   };
   const save = async changes => {
