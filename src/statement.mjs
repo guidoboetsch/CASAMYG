@@ -20,7 +20,7 @@ export function cents(value) {
  const amount=Math.round(Number(text)*100);
  return Number.isSafeInteger(amount)?(negative?-amount:amount):NaN;
 }
-const skip=/\b(?:SUB\s*TOTAL(?:ES)?|TOTAL(?:ES)?|SALDO(?:S)?|SU PAGO|PAGO(?:S)? (?:MINIMO|RECIBIDO|EN |DEL |REALIZADO|DE TARJETA)|PAGOS Y CREDITOS|VENCIMIENTO|CIERRE|LIMITE|RESUMEN ANTERIOR|CUOTAS A VENCER|DEBITO AUTOMATICO DEL SALDO)\b/;
+const skip=/\b(?:SUB\s*TOTAL(?:ES)?|TOTAL(?:ES)?|SALDO(?:S)?|TRANSFERENCIA DEUDA|SU PAGO|PAGO(?:S)? (?:MINIMO|RECIBIDO|EN |DEL |REALIZADO|DE TARJETA)|PAGOS Y CREDITOS|VENCIMIENTO|CIERRE|LIMITE|RESUMEN ANTERIOR|CUOTAS A VENCER|DEBITO AUTOMATICO DEL SALDO)\b/;
 const tax=/^(?:IVA\b|IMP(?:UESTO)?\.?\s+(?:DE |A |LEY|SELLOS|PAIS)|PERCEP|IIBB|INGRESOS BRUTOS|SELLOS|RG\s*\d|DB\.?\s*(?:IVA|RG)|RETENCION)/;
 const interest=/^(?:INTERES|INT\.?\s+FINANC|CARGO POR FINANC)/;
 const amountRE=/(?:^|\s)(?:(USD|U\$S|US\$|ARS|\$)\s*)?([-+(]?\s*(?:\d{1,3}(?:\.\d{3})+|\d+)[,.]\d{2}[-)]?)(?:\s*(USD|U\$S|US\$|ARS|\$))?$/i;
@@ -127,6 +127,9 @@ export function pageLines(items,page){
  }
  return rows.map(({parts})=>{
   parts.sort((a,b)=>a.x-b.x);
+  // El código de barras y la leyenda vertical de Visa pueden cruzar la fila.
+  if(parts.length>1&&/^Ë.*Ì$/.test(parts[0].str)&&dateAtStart(parts[1].str))parts.shift();
+  if(parts.length>1&&/^Banco BBVA Argentina/i.test(parts.at(-1).str)&&amountRE.test(parts.at(-2).str))parts.pop();
   let text='';
   parts.forEach((part,i)=>{
    const prev=parts[i-1];
@@ -177,10 +180,24 @@ export function calendarMonths(months,today=houseDate()){
  return {[current]:emptyMonth(current),[following]:emptyMonth(following),...months};
 }
 
+// Vista de las deudas abiertas. Los gastos siguen únicamente en su mes de origen.
+export function pendingDebts(months,through){
+ const pending=[];
+ for(const key of Object.keys(months).sort()){
+  if(key>through)break;
+  for(const row of months[key].rows){
+   if(row.creditor&&!row.paid)pending.push({...row,monthKey:key});
+  }
+ }
+ return pending;
+}
+
 export function mergeMonths(base,imports={},archived={}){
  const result={...base};
  for(const [key,month] of Object.entries(base)){
-  if(archived['original:'+key]&&!month.hist){
+  if(month.hist&&archived['excel:'+key]){
+   result[key]={...emptyMonth(key),reference:month};
+  }else if(archived['original:'+key]&&!month.hist){
    result[key]={...month,close:null,rows:[],charges:[]};
   }
  }

@@ -340,4 +340,19 @@ body:has(#review[open]){overflow:hidden}
 [data-theme="night"] :where(.marked,.event)>:is(.unknown,.percent,.receipt) {color:#f5d49e;background:#57482b}
 [data-theme="night"] :is(.metric,.detail,h2.marked) .glyph {background:none;color:inherit}
 
-#empty-month{grid-column:1/-1}
+#empty-month,#missing-close{grid-column:1/-1}
+#missing-close{margin:0 0 12px;font-weight:600}
+#excel-reference summary{color:var(--accent);font-weight:600;cursor:pointer}
+#excel-reference p{font-size:.92rem;margin-bottom:12px}
+#prior-debts h2{margin-bottom:4px}
+#prior-debts p{font-size:.92rem;margin-bottom:14px}
+.prior-debt{grid-template-columns:minmax(0,1fr) auto auto;gap:16px}
+.prior-debt .debt-toggle{margin:0;min-height:40px}
+@media(max-width:700px){
+ .prior-debt{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ .prior-debt .debt-toggle{grid-column:1/-1;justify-self:start}
+}
+@media(max-width:450px){
+ .prior-debt{grid-template-columns:minmax(0,1fr)}
+ .prior-debt .amount{text-align:left}
+}

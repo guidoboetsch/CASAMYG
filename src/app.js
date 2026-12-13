@@ -9,8 +9,8 @@ const calc=(rows,overrides={})=>{
  for(const s of Object.values(C)){let a=Math.ceil(s.shared/2);s.guido+=a;s.maria+=s.shared-a}
  return {C,groups};
 };
-import {setupManual,setupImport} from './import.mjs?v=6';
-import {mergeMonths,statementsFor,duplicate,calendarMonths,houseDate} from './statement.mjs?v=6';
+import {setupManual,setupImport} from './import.mjs?v=7';
+import {mergeMonths,statementsFor,duplicate,calendarMonths,houseDate,pendingDebts} from './statement.mjs?v=7';
 import {openVault} from './vault.mjs?v=2';
 import {icon,mark,symbol} from './icons.mjs';
 const people={guido:'Guido',maria:'María'};
@@ -49,6 +49,7 @@ function identify(slot,ask=false){
 for(const [id,key] of Object.entries({'nav-summary':'chart','nav-cards':'card','nav-info':'home','nav-activity':'clock','card-guido':'card','card-maria':'card'})){
  find(id).prepend(icon(key));
 }
+mark(find('prior-title'),'clock');
 mark(find('groups').previousElementSibling,'chart');
 mark(find('activity-pane').querySelector('h2'),'clock');
 
@@ -79,7 +80,7 @@ async function boot(vault,months,person){
  const select=find('month'),status=find('status'),filter=find('filter');
  const profile=vault.profile;
  const original=months;
- let imports={},lastState={},archived={};
+ let imports={},lastState={},archived={},pending=[];
  const rebuildMonths=()=>{
   const current=select.value;
   months=calendarMonths(mergeMonths(original,imports,archived));
@@ -146,10 +147,16 @@ async function boot(vault,months,person){
   if(activity)renderActivity();
   find('info-pane').hidden=view!=='info';
   find('summary-pane').hidden=view!=='summary';
+  pending=data&&personal?pendingDebts(months,select.value):[];
+  const prior=view==='summary'?pending.filter(r=>r.monthKey!==select.value):[];
+  find('prior-debts').hidden=!prior.length;
+  find('prior-rows').replaceChildren(...prior.map(priorDebtRow));
   const hasMovements=Boolean(data&&(data.rows.length||data.charges.length));
   find('metrics').hidden=find('summary-note').hidden=view!=='summary'||!hasMovements;
   find('category-panel').hidden=find('bank').hidden=!hasMovements;
   find('empty-month').hidden=!data||hasMovements;
+  find('empty-month').querySelector('h2').textContent=data?.reference?'Sin cierres de tarjeta ni gastos manuales este mes':'Este mes todavía está vacío';
+  find('excel-reference').hidden=view!=='summary'||!data?.reference;
   find('source').hidden=!personal||!hasMovements;
   find('month').closest('.filters').hidden=!personal;
   document.querySelector('.intro h1').textContent=activity?'Actividad':view==='info'?'Casa y autos':showingCards?'Tarjetas y gastos':'Gastos del mes';
@@ -161,10 +168,9 @@ async function boot(vault,months,person){
   find('card-switcher').hidden=false;
   find('card-total').hidden=false;
   for(const name of ['all','guido','maria','manual','debt'])setPressed('card-'+name,card===name);
-  const pending=data.rows.filter(r=>r.creditor&&!r.paid);
   find('card-debt').textContent='Pendientes ('+pending.length+')';
-  find('rows-title').textContent=card==='debt'?'Deudas del mes':card==='all'?'Todos los movimientos':card==='manual'?'Gastos manuales':'Tarjetas de '+people[card];
-  find('row-hint').textContent=card==='debt'?'Estas deudas ya están incluidas en el total del mes.':card==='manual'?'El pago y el reparto se anotan por separado.':'Los impuestos y los intereses aparecen en Resumen.';
+  find('rows-title').textContent=card==='debt'?'Deudas pendientes':card==='all'?'Todos los movimientos':card==='manual'?'Gastos manuales':'Tarjetas de '+people[card];
+  find('row-hint').textContent=card==='debt'?'Incluye las deudas de este mes y de meses anteriores. Cada gasto cuenta solo en su mes de origen.':card==='manual'?'El pago y el reparto se anotan por separado.':'Los impuestos y los intereses aparecen en Resumen.';
   showRows();
  };
  const saveOwner=async(month,id,owner)=>{
@@ -216,37 +222,50 @@ async function boot(vault,months,person){
   if(!r.creditor)return 'Pagó: '+r.holder;
   return (r.paid?'Pagada':'Pendiente')+' · '+r.holder+' → '+r.creditor;
  }
+ function paymentButton(r,monthKey){
+  const toggle=node('button','debt-toggle',r.paid?'Volver a pendiente':'Marcar como pagada');
+  toggle.type='button';
+  toggle.setAttribute('aria-label',toggle.textContent+' · '+r.name+' · '+months[monthKey].label);
+  toggle.disabled=busy;
+  toggle.onclick=async()=>{
+   if(busy)return;
+   busy=true;select.disabled=true;toggle.disabled=true;
+   try{
+    await update(all=>{
+     const item=all.imports[r.id].items[0];
+     if(Boolean(item.paid)!==Boolean(r.paid))return null;
+     item.paid=!item.paid;
+     return {title:r.name+' · '+r.creditor+' · '+months[monthKey].label,icon:'wallet',details:[['Estado',r.paid?'Pagada':'Pendiente',item.paid?'Pagada':'Pendiente']]};
+    });
+    status.textContent='Estado actualizado. El total del mes sigue igual.';
+   }catch{status.textContent='No se pudo guardar el cambio.'}
+   finally{busy=false;select.disabled=false;renderMonth()}
+  };
+  return toggle;
+ }
+ function priorDebtRow(r){
+  const row=node('div','row prior-debt'),left=node('div');
+  const allocation=ownerLabels[lastState[r.monthKey]?.[r.id]||r.owner];
+  left.append(mark(node('strong','',r.name),symbol(r.cat)),
+   node('span','meta',[months[r.monthKey].label,r.holder+' → '+r.creditor,allocation].join(' · ')));
+  row.append(left,node('strong','amount',money(r.v,r.cur)),paymentButton(r,r.monthKey));
+  return row;
+ }
  const showRows=()=>{
   const q=filter.value.trim().toLocaleLowerCase('es-AR'),list=find('rows');list.replaceChildren();
   const sums={ARS:0,USD:0};
-  for(const r of data.rows){
-   if(card==='debt'&&(!r.creditor||r.paid))continue;
+  for(const r of card==='debt'?pending:data.rows){
    if(card==='manual'&&!r.manual)continue;
    if(people[card]&&(r.manual||r.holder!==people[card]))continue;
-   if(q&&![r.name,r.cat,r.holder,r.creditor||'',r.origin||'',r.review||''].join(' ').toLocaleLowerCase('es-AR').includes(q))continue;
+   if(q&&![r.name,r.cat,r.holder,r.creditor||'',r.origin||'',r.review||'',months[r.monthKey]?.label||''].join(' ').toLocaleLowerCase('es-AR').includes(q))continue;
    sums[r.cur]+=r.v;
+   if(card==='debt'&&r.monthKey!==select.value){
+    list.append(priorDebtRow(r));
+    continue;
+   }
    const row=node('div','row'),left=node('div'),dd=node('select');
    left.append(mark(node('strong','',r.name),symbol(r.cat)),node('span','meta',[r.date,r.origin||(data.hist?'Excel':'Tarjeta'),paymentLabel(r),r.cat,r.author?'Cargó '+people[r.author]:''].filter(Boolean).join(' · ')));
-   if(r.creditor){
-    const toggle=node('button','debt-toggle',r.paid?'Volver a pendiente':'Marcar como pagada');
-    toggle.type='button';
-    toggle.disabled=busy;
-    toggle.onclick=async()=>{
-     if(busy)return;
-     busy=true;select.disabled=true;toggle.disabled=true;
-     try{
-      await update(all=>{
-       const item=all.imports[r.id].items[0];
-       if(Boolean(item.paid)!==Boolean(r.paid))return null;
-       item.paid=!item.paid;
-       return {title:r.name+' · '+r.creditor,icon:'wallet',details:[['Estado',r.paid?'Pagada':'Pendiente',item.paid?'Pagada':'Pendiente']]};
-      });
-      status.textContent='Estado actualizado. El total del mes sigue igual.';
-     }catch{status.textContent='No se pudo guardar el cambio.'}
-     finally{busy=false;select.disabled=false;showView()}
-    };
-    left.append(toggle);
-   }
+   if(r.creditor)left.append(paymentButton(r,select.value));
    if(r.review)left.append(node('span','meta warn',r.review));
    if(r.pair)left.append(node('span','meta','Sigue la asignación de la compra original.'));
    else if(r.linked)left.append(node('span','meta','También cambia la devolución asociada.'));
@@ -259,8 +278,9 @@ async function boot(vault,months,person){
      finally{busy=false;select.disabled=false;bank();showView();}
    });row.append(left,node('strong','amount',money(r.v,r.cur)),profile.canEdit?dd:node('span','allocation',ownerLabels[dd.value]));list.append(row);
   }
-  find('card-total').textContent='Total visible: '+money(sums.ARS,'ARS')+(sums.USD?' + '+money(sums.USD,'USD'):'');
-  if(!list.childElementCount)list.append(node('p','empty','No hay movimientos que coincidan.'));
+  const visible=Object.entries(sums).filter(([,v])=>v).map(([cur,v])=>money(v,cur));
+  find('card-total').textContent=(card==='debt'?'Pendiente de pago: ':'Total visible: ')+(visible.join(' + ')||money(0,'ARS'));
+  if(!list.childElementCount)list.append(node('p','empty',card==='debt'&&!q?'No hay deudas pendientes.':'No hay movimientos que coincidan.'));
  };
  const vehicle={model:'Modelo y año',plate:'Patente',insurance:'Aseguradora',policy:'Póliza',expires:'Vencimiento del seguro',vtv:'Vencimiento de VTV',service:'Próximo service',assistance:'Auxilio mecánico'};
  const sheets=[
@@ -339,13 +359,26 @@ async function boot(vault,months,person){
   }
  };
  function renderMonth(){
-  const dates=new Set(Object.values(imports).filter(b=>!b.manual&&b.close.slice(0,7)===select.value).map(b=>b.close.split('-').reverse().join('/')));
+  const reference=data.reference;
+  const lines=find('excel-lines');
+  lines.replaceChildren();
+  if(reference){
+   for(const r of [...reference.rows,...reference.charges])appendCharge(lines,r);
+   lines.append(node('p','','Total de María registrado en el Excel: '+money(reference.recorded,'ARS')));
+  }
+  const dates=new Set(Object.entries(imports).filter(([id,b])=>!archived[id]&&!b.manual&&b.close.slice(0,7)===select.value)
+   .map(([,b])=>b.close).sort().map(date=>date.split('-').reverse().join('/')));
   if(data.close)dates.add(data.close);
+  const missing=(lastState.expectedClosings||[]).filter(({date,bank})=>
+   date.startsWith(select.value)&&!Object.entries(imports).some(([id,b])=>
+    !archived[id]&&!b.manual&&b.close===date&&(!b.bank||b.bank.toLowerCase().includes(bank.toLowerCase()))));
+  find('missing-close').textContent=missing.map(({date,bank})=>'Falta el resumen de '+bank+' con cierre el '+date.split('-').reverse().join('/')+'.').join(' ');
+  find('missing-close').hidden=!missing.length;
   find('source').textContent=data.hist?'Historial del Excel. Los importes antiguos están agrupados por concepto.':dates.size?'Cierres de tarjeta · '+[...dates].join(' · '):data.rows.length?'Gastos manuales':'Sin movimientos cargados';
   cards();bank();showView();
  }
  const choose=async (initialLoad=false)=>{
-  const initial=++req;status.textContent='Cargando mes…';data=null;filter.value='';find('metrics').replaceChildren();find('summary-note').textContent='';find('groups').replaceChildren();find('rows').replaceChildren();find('bank').replaceChildren();find('card-total').hidden=true;find('card-switcher').hidden=true;find('rows-title').textContent='Movimientos';find('row-hint').textContent='';
+  const initial=++req;status.textContent='Cargando mes…';data=null;find('missing-close').hidden=true;find('excel-reference').hidden=true;find('excel-reference').open=false;find('prior-debts').hidden=true;filter.value='';find('metrics').replaceChildren();find('summary-note').textContent='';find('groups').replaceChildren();find('rows').replaceChildren();find('bank').replaceChildren();find('card-total').hidden=true;find('card-switcher').hidden=true;find('rows-title').textContent='Movimientos';find('row-hint').textContent='';
   try{const changes=await vault.read('changes/payload');if(initial!==req)return;applyChanges(changes);if(initialLoad)select.value=houseDate().slice(0,7);data=months[select.value];owners=changes[select.value]||{};status.textContent='';renderMonth();}
   catch{if(initial===req)status.textContent='No se pudo abrir el mes. Cambiá de mes o recargá.'}
  };
@@ -375,14 +408,16 @@ async function boot(vault,months,person){
  rebuildMonths();
  const statementDialog=find('statements');
  const statementStatus=find('statement-status');
- const pdfExists=(items,removed,digest,except)=>Object.entries(items||{}).some(([id,batch])=>
-  id!==except&&!removed?.[id]&&!batch.manual&&(batch.digest||id)===digest
- );
+ const pdfExists=(state,digest,except)=>{
+  const active=id=>id!==except&&!state.archivedStatements?.[id];
+  return Object.entries(state.originalDigests||{}).some(([id,hash])=>active(id)&&hash===digest)||
+   Object.entries(state.imports||{}).some(([id,batch])=>active(id)&&!batch.manual&&(batch.digest||id)===digest);
+ };
  const previewMonths=except=>mergeMonths(original,imports,except?{...archived,[except]:true}:archived);
  const statementDate=statement=>statement.close.split('-').reverse().join('/');
  const entryOptions={
   money,getActor:()=>people[acting],getMonth:()=>select.value,getMonths:previewMonths,
-  alreadySaved:(digest,except)=>pdfExists(imports,archived,digest,except),
+  alreadySaved:(digest,except)=>pdfExists(lastState,digest,except),
   async commit(digest,batch,replaces){
    if(busy||!data)throw Error('busy');
    const key=batch.close.slice(0,7);
@@ -393,7 +428,7 @@ async function boot(vault,months,person){
     await update(all=>{
      const removed=all.archivedStatements||{};
      if(replaces&&removed[replaces])throw Error('stale');
-     if(!batch.manual&&pdfExists(all.imports,removed,digest,replaces))throw Error('duplicate');
+     if(!batch.manual&&pdfExists(all,digest,replaces))throw Error('duplicate');
      const excluded=replaces?{...removed,[replaces]:true}:removed;
      const before=mergeMonths(original,all.imports,excluded)[key];
      if((before?.hist&&!batch.manual)||before?.rows.length!==expected?.rows.length||

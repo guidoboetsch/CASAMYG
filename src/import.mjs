@@ -1,4 +1,4 @@
-import {parseLines,pageLines,cents,duplicate,carryReparto,houseDate} from './statement.mjs?v=6';
+import {parseLines,pageLines,cents,duplicate,carryReparto,houseDate} from './statement.mjs?v=7';
 import {icon} from './icons.mjs';
 
 async function extract(file){

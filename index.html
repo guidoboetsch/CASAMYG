@@ -1,4 +1,4 @@
-<!doctype html><html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Nuestra Casa</title><link rel="icon" type="image/svg+xml" href="./casa.svg"><script src="./theme.js"></script><link rel="stylesheet" href="./style.css?v=6"><script src="./app.js?v=6" type="module"></script></head>
+<!doctype html><html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Nuestra Casa</title><link rel="icon" type="image/svg+xml" href="./casa.svg"><script src="./theme.js"></script><link rel="stylesheet" href="./style.css?v=7"><script src="./app.js?v=7" type="module"></script></head>
 <body>
 <section id="login">
 <label class="theme-control theme-login">
@@ -101,12 +101,22 @@
 </dialog>
 <section class="metrics" aria-label="Totales" id="metrics"></section><p class="summary-note" id="summary-note"></p>
 
+<section id="prior-debts" class="panel" aria-labelledby="prior-title" hidden>
+ <h2 id="prior-title">Deudas de meses anteriores</h2>
+ <p>Ya se sumaron en su mes de origen. No afectan el total de este mes.</p>
+ <div id="prior-rows"></div>
+</section>
 <section id="activity-pane" class="panel" hidden>
  <div class="heading"><h2>Últimos cambios</h2><label class="month">Mostrar<select id="by-person"><option value="">Todos</option><option value="guido">Guido</option><option value="maria">María</option></select></label></div>
  <div id="events"></div>
 </section>
 <section id="info-pane" hidden aria-label="Datos de la casa y los autos"></section>
-<div id="summary-pane"><div id="empty-month" class="panel" hidden><h2>Este mes todavía está vacío</h2><p>Usá «Agregar gasto» o «Importar PDF» para empezar.</p></div><div id="category-panel" class="panel"><h2>Por categoría</h2><div id="groups"></div></div><div class="panel" id="bank"></div></div>
+<div id="summary-pane"><p id="missing-close" class="warn" hidden></p><div id="empty-month" class="panel" hidden><h2>Este mes todavía está vacío</h2><p>Usá «Agregar gasto» o «Importar PDF» para empezar.</p></div><div id="category-panel" class="panel"><h2>Por categoría</h2><div id="groups"></div></div><div class="panel" id="bank"></div></div>
+<details class="panel" id="excel-reference" hidden>
+ <summary>Ver registro anterior del Excel</summary>
+ <p>Estos importes se conservan como referencia y quedan fuera de los totales del mes.</p>
+ <div id="excel-lines"></div>
+</details>
 <dialog id="statements" aria-labelledby="statements-title">
  <div class="pdf-head"><h2 id="statements-title">Resúmenes del mes</h2><button type="button" id="close-statements">Cerrar</button></div>
  <p id="statement-status" role="status"></p>

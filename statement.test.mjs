@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseLines,cents,duplicate,mergeMonths,pageLines,statementsFor,carryReparto,calendarMonths,houseDate} from './src/statement.mjs';
+import {parseLines,cents,duplicate,mergeMonths,pageLines,statementsFor,carryReparto,calendarMonths,houseDate,pendingDebts} from './src/statement.mjs';
 
 const parse=(...lines)=>parseLines(lines.map(text=>({text,page:1})));
 test('El cierre actual define el mes y cada subtotal identifica al titular sin sumarse',()=>{
@@ -79,4 +79,68 @@ test('El calendario ofrece el mes actual y el siguiente incluso al cambiar de a�
  assert.equal(months['2026-12'],december);
  assert.equal(months['2027-01'].label,'Enero 2027');
  assert.equal(months['2027-01'].rows.length,0);
+});
+
+test('Las deudas siguen pendientes sin agregar movimientos a los meses siguientes',()=>{
+ const entry=(id,close,props={})=>({close,manual:true,items:[{id,kind:'expense',v:100,cur:'ARS',creditor:'Ejemplo',...props}]});
+ const imports={
+  next:entry('next','2027-01-01'),
+  paid:entry('paid','2026-10-01',{paid:true}),
+  old:entry('old','2026-11-12',{cur:'USD'}),
+  regular:entry('regular','2026-11-15',{creditor:''})
+ };
+ const months=calendarMonths(mergeMonths({},imports),'2026-12-13');
+ const before=structuredClone(months);
+ assert.deepEqual(pendingDebts(months,'2026-10'),[]);
+ assert.deepEqual(pendingDebts(months,'2026-11').map(r=>r.id),['old']);
+ assert.deepEqual(pendingDebts(months,'2026-12').map(r=>[r.id,r.monthKey,r.cur]),[['old','2026-11','USD']]);
+ assert.deepEqual(pendingDebts(months,'2027-01').map(r=>r.id),['old','next']);
+ assert.deepEqual(months,before);
+ assert.deepEqual(months['2026-12'].rows,[]);
+ assert.equal(months['2027-01'].rows.length,1);
+});
+
+test('Pagar y reabrir la deuda conserva un solo gasto en su mes original',()=>{
+ const item={kind:'expense',id:'original',v:2500,cur:'ARS',creditor:'Ejemplo'};
+ const imports={original:{close:'2026-11-04',manual:true,items:[item]}};
+ for(const paid of [false,true,false]){
+  item.paid=paid;
+  const months=calendarMonths(mergeMonths({},imports),'2026-12-13');
+  for(const key of ['2026-11','2026-12','2027-01']){
+   assert.equal(pendingDebts(months,key).length,paid?0:1);
+   assert.equal(months[key].rows.reduce((total,r)=>total+r.v,0),key==='2026-11'?2500:0);
+  }
+ }
+});
+
+test('El detalle reemplaza al Excel sin borrar la referencia ni duplicar cargos o manuales',()=>{
+ const key='2026-07';
+ const excel={hist:true,rows:[{v:300}],charges:[{name:'Ajuste',v:50}]};
+ const base={[key]:excel};
+ const imports={
+  first:{close:'2026-07-02',items:[{kind:'expense',v:100},{kind:'tax',v:10}]},
+  second:{close:'2026-07-30',items:[{kind:'expense',v:200},{kind:'tax',v:20}]},
+  manual:{manual:true,close:'2026-07-01',items:[{kind:'expense',v:400}]}
+ };
+ const archive={['excel:'+key]:{}};
+ const month=mergeMonths(base,imports,archive)[key];
+ assert.equal(month.reference,excel);
+ assert.equal(month.taxId,key+'-tax');
+ assert.deepEqual(month.rows.map(r=>r.v),[100,200,400]);
+ assert.deepEqual(month.charges.map(r=>r.v),[10,20]);
+ assert.deepEqual(mergeMonths(base,imports,{...archive,first:{}})[key].rows.map(r=>r.v),[200,400]);
+ assert.equal(mergeMonths(base)[key],excel);
+ assert.deepEqual(mergeMonths(base,{},archive)[key].rows,[]);
+});
+
+test('Visa separa textos del margen y omite la conversión del saldo previo',()=>{
+ const parts=(...words)=>words.map((str,i)=>({str,width:10,transform:[1,0,0,1,i*40,5]}));
+ const lines=[
+  {text:'02-Ene-26 TRANSFERENCIA DEUDA 2,00 TC100,000 200,00 -2,00'},
+  {text:'FECHA DESCRIPCIÓN NRO. CUPÓN PESOS DÓLARES'},
+  ...pageLines(parts('ËabcÌ','03-Ene-26','KIOSCO','123456','80,00'),1),
+  ...pageLines(parts('05-Ene-26','PROPINA','000000','12,00','Banco BBVA Argentina S.A.'),1),
+  {text:'TOTAL CONSUMOS DE MARIA 92,00'}
+ ];
+ assert.deepEqual(parseLines(lines).entries.map(r=>[r.name,r.v,r.holder]),[['KIOSCO',8000,'María'],['PROPINA',1200,'María']]);
 });
