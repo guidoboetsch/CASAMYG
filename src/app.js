@@ -9,8 +9,8 @@ const calc=(rows,overrides={})=>{
  for(const s of Object.values(C)){let a=Math.ceil(s.shared/2);s.guido+=a;s.maria+=s.shared-a}
  return {C,groups};
 };
-import {setupManual,setupImport} from './import.mjs?v=4';
-import {mergeMonths} from './statement.mjs?v=4';
+import {setupManual,setupImport} from './import.mjs?v=5';
+import {mergeMonths,statementsFor,duplicate} from './statement.mjs?v=5';
 import {openVault} from './vault.mjs?v=2';
 import {icon,mark,symbol} from './icons.mjs';
 const people={guido:'Guido',maria:'María'};
@@ -79,10 +79,10 @@ async function boot(vault,months,person){
  const select=find('month'),status=find('status'),filter=find('filter');
  const profile=vault.profile;
  const original=months;
- let imports={},lastState={};
+ let imports={},lastState={},archived={};
  const rebuildMonths=()=>{
   const current=select.value;
-  months=mergeMonths(original,imports);
+  months=mergeMonths(original,imports,archived);
   select.replaceChildren(...Object.keys(months).sort().reverse().map(key=>new Option(months[key].label,key)));
   if(months[current])select.value=current;
   if(data)data=months[select.value];
@@ -112,6 +112,7 @@ async function boot(vault,months,person){
  const applyChanges=all=>{
   lastState=all;
   imports=all.imports||{};
+  archived=all.archivedStatements||{};
   rebuildMonths();
   records=all.records||{};
   owners=all[select.value]||{};
@@ -336,7 +337,7 @@ async function boot(vault,months,person){
  function renderMonth(){
   const dates=new Set(Object.values(imports).filter(b=>!b.manual&&b.close.slice(0,7)===select.value).map(b=>b.close.split('-').reverse().join('/')));
   if(data.close)dates.add(data.close);
-  find('source').textContent=data.hist?'Historial del Excel. Los importes antiguos están agrupados por concepto.':dates.size?'Cierres de tarjeta · '+[...dates].join(' · '):'Gastos manuales';
+  find('source').textContent=data.hist?'Historial del Excel. Los importes antiguos están agrupados por concepto.':dates.size?'Cierres de tarjeta · '+[...dates].join(' · '):data.rows.length?'Gastos manuales':'Sin movimientos cargados';
   cards();bank();showView();
  }
  const choose=async (initialLoad=false)=>{
@@ -368,37 +369,120 @@ async function boot(vault,months,person){
  perspective.onchange=()=>setPerspective(perspective.value);
  showIdentity();
  rebuildMonths();
+ const statementDialog=find('statements');
+ const statementStatus=find('statement-status');
+ const pdfExists=(items,removed,digest,except)=>Object.entries(items||{}).some(([id,batch])=>
+  id!==except&&!removed?.[id]&&!batch.manual&&(batch.digest||id)===digest
+ );
+ const previewMonths=except=>except?mergeMonths(original,imports,{...archived,[except]:true}):months;
+ const statementDate=statement=>statement.close.split('-').reverse().join('/');
  const entryOptions={
-  money,getActor:()=>people[acting],getMonth:()=>select.value,getMonths:()=>months,alreadySaved:digest=>Boolean(imports[digest]),
-  async commit(digest,batch){
+  money,getActor:()=>people[acting],getMonth:()=>select.value,getMonths:previewMonths,
+  alreadySaved:(digest,except)=>pdfExists(imports,archived,digest,except),
+  async commit(digest,batch,replaces){
    if(busy||!data)throw Error('busy');
    const key=batch.close.slice(0,7);
+   const id=batch.manual?digest:crypto.randomUUID();
+   const expected=previewMonths(replaces)[key];
    busy=true;
    try{
     await update(all=>{
-     if(all.imports?.[digest])throw Error('duplicate');
-     const before=mergeMonths(original,all.imports)[key];
-     if((before?.hist&&!batch.manual)||before?.rows.length!==months[key]?.rows.length||before?.charges.length!==months[key]?.charges.length)throw Error('stale');
-     all.imports={...all.imports,[digest]:{...batch,author:acting}};
+     const removed=all.archivedStatements||{};
+     if(replaces&&removed[replaces])throw Error('stale');
+     if(!batch.manual&&pdfExists(all.imports,removed,digest,replaces))throw Error('duplicate');
+     const excluded=replaces?{...removed,[replaces]:true}:removed;
+     const before=mergeMonths(original,all.imports,excluded)[key];
+     if((before?.hist&&!batch.manual)||before?.rows.length!==expected?.rows.length||
+       before?.charges.length!==expected?.charges.length||
+       before?.rows.some((row,i)=>row.id!==expected.rows[i].id))throw Error('stale');
+     all.imports={...all.imports,[id]:{...batch,author:acting,...(!batch.manual?{digest}:{})}};
      if(batch.manual){
       const r=batch.items[0];
-      return {title:'Gasto manual · '+r.name+' · '+batch.close.split('-').reverse().join('/'),icon:symbol(r.cat),
+      return {title:'Gasto manual · '+r.name+' · '+statementDate(batch),icon:symbol(r.cat),
        details:[[r.cat+' · '+paymentLabel(r),'Sin registrar',money(r.v,r.cur)+' · '+ownerLabels[r.owner]]]};
      }
-     return {title:'Importación de PDF · '+(batch.bank?batch.bank+' · ':'')+batch.close.split('-').reverse().join('/'),icon:'receipt',
-      details:[['Movimientos',String((before?.rows.length||0)+(before?.charges.length||0)),String((before?.rows.length||0)+(before?.charges.length||0)+batch.items.length)]]};
+     if(replaces)all.archivedStatements={...removed,[replaces]:{replacedBy:id}};
+     const action=replaces?'Reemplazo de resumen':'Importación de PDF';
+     return {title:action+' · '+(batch.bank?batch.bank+' · ':'')+statementDate(batch),icon:'receipt',
+      details:[['Movimientos agregados','0',String(batch.items.length)]]};
     });
     select.value=key;view='cards';card=batch.manual?'manual':'all';
     data=months[key];
     owners=lastState[key]||{};
     filter.value='';
-    renderMonth();
-    status.textContent=(batch.manual?'Gasto guardado':batch.items.length+' movimientos guardados')+' en '+data.label+'.';
-   }finally{busy=false;bank();showView()}
+    status.textContent=(replaces?'Resumen reemplazado':batch.manual?'Gasto guardado':batch.items.length+' movimientos guardados')+' en '+data.label+'.';
+   }finally{busy=false;renderMonth()}
   }
  };
- setupImport(entryOptions);
+ const startImport=setupImport(entryOptions);
  setupManual(entryOptions);
+
+ async function changeStatement(statement,restore){
+  if(busy)return;
+  if(!restore&&!window.confirm('¿Quitar '+statement.bank+' del '+statementDate(statement)+' de los gastos del mes? Podés restaurarlo desde esta pantalla.'))return;
+  busy=true;
+  statementStatus.textContent='Guardando…';
+  try{
+   await update(all=>{
+    const removed={...all.archivedStatements};
+    if(restore){
+     if(!removed[statement.id]||removed[statement.id].replacedBy)throw Error('stale');
+     const current=mergeMonths(original,all.imports,removed)[statement.close.slice(0,7)];
+     if(statement.items.some(row=>duplicate(row,current)))throw Error('overlap');
+     delete removed[statement.id];
+    }else{
+     if(removed[statement.id])throw Error('stale');
+     removed[statement.id]={};
+    }
+    all.archivedStatements=removed;
+    return {title:statement.bank+' · '+statementDate(statement),icon:'receipt',
+     details:[['Resumen',restore?'Quitado':'Activo',restore?'Restaurado':'Quitado']]};
+   });
+   statementStatus.textContent=restore?'Resumen restaurado.':'Resumen quitado de los gastos.';
+  }catch(error){
+   statementStatus.textContent=error.message==='overlap'?'Hay movimientos similares en un resumen activo. Revisalo antes de restaurar.':'No se pudo guardar. Cerrá y volvé a abrir la lista para actualizarla.';
+  }finally{busy=false;renderMonth();renderStatements()}
+ }
+
+ function renderStatements(){
+  const list=find('statement-list');
+  list.replaceChildren();
+  const statements=statementsFor(original,imports,select.value);
+  if(!statements.length)list.append(node('p','empty','Todavía no hay resúmenes en este mes.'));
+  for(const statement of statements){
+   const removed=archived[statement.id];
+   const row=node('div','statement-entry');
+   const summary=node('div');
+   const holders=[...new Set(statement.items.map(row=>row.holder).filter(Boolean))];
+   summary.append(node('strong','',statement.bank||'Resumen de tarjeta'),
+    node('span','meta',[statementDate(statement),statement.items.length+' movimientos',...holders,
+     removed?.replacedBy?'Reemplazado':removed?'Quitado':'Activo'].join(' · ')));
+   row.append(summary);
+   const button=(label,action)=>{
+    const btn=node('button','',label);
+    btn.onclick=()=>{if(!busy)action()};
+    row.append(btn);
+   };
+   if(!removed){
+    button('Reemplazar PDF',()=>{
+     statementDialog.close();
+     startImport({...statement,bank:statement.bank||'Tarjeta',owners:lastState[select.value]||{}});
+    });
+    button('Quitar',()=>changeStatement(statement,false));
+   }else if(!removed.replacedBy){
+    button('Restaurar',()=>changeStatement(statement,true));
+   }
+   list.append(row);
+  }
+ }
+ find('manage-statements').onclick=()=>{
+  if(!data||busy)return;
+  statementStatus.textContent='';
+  renderStatements();
+  statementDialog.showModal();
+ };
+ find('close-statements').onclick=()=>{if(!busy)statementDialog.close()};
+ statementDialog.oncancel=event=>{if(busy)event.preventDefault()};
  await choose(true);
  select.disabled=false;
  async function refresh(){

@@ -26,7 +26,7 @@ jobs:
       - run: npm ci --ignore-scripts --omit=optional --no-audit
       - run: npm test
       - run: |
-          install -D -t public index.html src/style.css src/app.js src/icons.mjs src/vault.mjs src/import.mjs src/statement.mjs
+          install -D -t public index.html casa.svg src/style.css src/app.js src/icons.mjs src/vault.mjs src/import.mjs src/statement.mjs
           install -t public node_modules/pdfjs-dist/legacy/build/pdf{,.worker}.min.mjs
           install node_modules/pdfjs-dist/LICENSE public/pdfjs-LICENSE.txt
       - uses: actions/upload-pages-artifact@v3

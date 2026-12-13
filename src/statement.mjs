@@ -137,13 +137,37 @@ export function pageLines(items,page){
  });
 }
 
-export function mergeMonths(base,imports={}){
+export function statementsFor(base,imports,month){
+ const original=base[month];
+ const statements=[];
+ if(original?.close&&!original.hist){
+  statements.push({
+   id:'original:'+month,bank:month==='2026-11'?'Visa de Guido':'Resumen original',
+   close:original.close.split('/').reverse().join('-'),
+   items:[...original.rows,...original.charges]
+  });
+ }
+ for(const [id,batch] of Object.entries(imports)){
+  if(!batch.manual&&batch.close.startsWith(month))statements.push({...batch,id});
+ }
+ return statements;
+}
+
+export function mergeMonths(base,imports={},archived={}){
  const result={...base};
- for(const batch of Object.values(imports)){
+ for(const [key,month] of Object.entries(base)){
+  if(archived['original:'+key]&&!month.hist){
+   result[key]={...month,close:null,rows:[],charges:[]};
+  }
+ }
+ for(const [id,batch] of Object.entries(imports)){
   const {close,items}=batch, key=close.slice(0,7), previous=result[key];
   const label=new Date(close+'T12:00:00').toLocaleString('es-AR',{month:'long',year:'numeric'}).replace(' de ',' ');
+  const inactive=archived[id];
   const m=result[key]={label:label[0].toUpperCase()+label.slice(1),taxId:key+'-tax',...previous,
-   close:previous?.close||(batch.manual?null:close.split('-').reverse().join('/')),rows:[...previous?.rows||[]],charges:[...previous?.charges||[]]};
+   close:previous?.close||(!batch.manual&&!inactive?close.split('-').reverse().join('/'):null),
+   rows:[...previous?.rows||[]],charges:[...previous?.charges||[]]};
+  if(inactive)continue;
   for(const r of items)(r.kind==='expense'?m.rows:m.charges).push({
    ...r,manual:!!batch.manual,author:batch.author,
    origin:batch.manual?'Manual':(batch.bank||'Tarjeta')+' · cierre '+close.split('-').reverse().join('/')
@@ -151,9 +175,24 @@ export function mergeMonths(base,imports={}){
  }
  return result;
 }
+
+export function carryReparto(entries,previous,owners){
+ const key=r=>JSON.stringify([r.holder,r.date,r.cur,r.v]);
+ const byKey=rows=>Map.groupBy(rows,key);
+ const incoming=byKey(entries.filter(r=>r.kind==='expense'));
+ const outgoing=byKey(previous.filter(r=>!r.kind||r.kind==='expense'));
+ return entries.map(r=>{
+  if(r.kind!=='expense')return r;
+  const candidates=outgoing.get(key(r))||[];
+  if(incoming.get(key(r)).length!==1||candidates.length!==1)return r;
+  const [old]=candidates;
+  return {...r,cat:old.cat,owner:owners[old.pair||old.id]||old.owner};
+ });
+}
 export function duplicate(row,month){
  if(!month)return false;
- const list=row.kind==='expense'?month.rows:month.charges;
+ const kind=row.kind||'expense';
+ const list=kind==='expense'?month.rows:month.charges;
  return list.some(r=>r.cur===row.cur&&r.v===row.v&&
-  (row.kind==='expense'?r.date===row.date||clean(r.name)===clean(row.name):r.kind===row.kind));
+  (kind==='expense'?r.date===row.date||clean(r.name)===clean(row.name):r.kind===kind));
 }

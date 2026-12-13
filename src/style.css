@@ -216,3 +216,11 @@ body:has(#review[open]){overflow:hidden}
 #status:empty{min-height:0}
 .pdf-actions{margin:0 0 16px}
 @media(max-width:700px){#card-debt{grid-column:1/-1}.debt-toggle{margin-left:0}}
+
+#statements{width:min(640px,94vw);max-height:90dvh;padding:0 18px 18px;border:none;border-radius:20px;background:#fffcf6;color:inherit}
+#statements::backdrop{background:#212b24a8}
+.statement-bar{display:flex;justify-content:flex-end;margin-bottom:12px}
+#manage-statements,#statements button{border:1px solid #bac9b7;background:#f2f6ed;color:var(--accent);padding:8px 13px;border-radius:20px;cursor:pointer}
+.statement-entry{display:flex;align-items:center;flex-wrap:wrap;gap:8px;border-top:1px solid var(--border);padding:12px 0}
+.statement-entry>div{flex:1 1 220px;min-width:0}
+#replace-notice{padding:9px 12px;background:#f2f6ed;border-radius:8px}

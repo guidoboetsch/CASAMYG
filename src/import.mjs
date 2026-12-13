@@ -1,4 +1,4 @@
-import {parseLines,pageLines,cents,duplicate} from './statement.mjs?v=4';
+import {parseLines,pageLines,cents,duplicate,carryReparto} from './statement.mjs?v=5';
 import {icon} from './icons.mjs';
 
 async function extract(file){
@@ -47,8 +47,18 @@ export function setupImport({getActor,getMonths,alreadySaved,commit,money}){
  const save=$('confirm-pdf'),summary=$('import-total'),extra=$('import-extra');
  const open=$('open-pdf');
  open.prepend(icon('receipt'));
- let draft=[],digest='',reading=false,saving=false;
- open.onclick=()=>{dialog.showModal()};
+ let draft=[],digest='',reading=false,saving=false,replacing=null;
+ const begin=statement=>{
+  replacing=statement||null;
+  $('pdf-title').textContent=replacing?'Reemplazar resumen':'Importar resumen';
+  $('replace-notice').hidden=!replacing;
+  const holders=replacing?[...new Set(replacing.items.map(row=>row.holder).filter(Boolean))]:[];
+  $('replace-notice').textContent=replacing?'Vas a reemplazar '+replacing.bank+' del '+replacing.close.split('-').reverse().join('/')+
+   (holders.length?' ('+holders.join(' y ')+')':'')+'. El cambio se aplica cuando confirmás.':'';
+  save.textContent=replacing?'Reemplazar resumen':'Guardar movimientos';
+  dialog.showModal();
+ };
+ open.onclick=()=>begin();
  dialog.oncancel=e=>{if(saving||reading)e.preventDefault()};
  $('dismiss').onclick=()=>{if(!saving&&!reading)dialog.close()};
  function reset(){
@@ -67,8 +77,8 @@ export function setupImport({getActor,getMonths,alreadySaved,commit,money}){
   const holder=field('Titular',item.holder||$('bulk').value,holders);
   if(!item.holder)holder.dataset.bulk='yes';
   holder.onchange=()=>delete holder.dataset.bulk;
-  const cat=field('Categoría',item.cat||categories[0],categories);
-  const owner=field('Reparto','shared',labels);
+  const cat=field('Categoría',item.cat||categories[0],item.cat&&!categories.includes(item.cat)?[...categories,item.cat]:categories);
+  const owner=field('Reparto',item.owner||'shared',labels);
   const hint=el('small');
   const get=()=>({name:name.value.trim(),date:date.value.trim(),v:cents(amount.value),cur:cur.value,kind:kind.value,
    holder:holder.value,cat:cat.value,owner:owner.value});
@@ -90,7 +100,7 @@ export function setupImport({getActor,getMonths,alreadySaved,commit,money}){
   draft.push(row);rows.append(wrap);
  }
  function calculate(){
-  const month=getMonths()[close.value.slice(0,7)],seen=new Set();
+  const month=getMonths(replacing?.id)[close.value.slice(0,7)],seen=new Set();
   let invalid=false,count=0;
   const sums={ARS:0,USD:0};
   for(const row of draft){
@@ -118,11 +128,12 @@ export function setupImport({getActor,getMonths,alreadySaved,commit,money}){
   message.textContent='Leyendo el resumen en este dispositivo…';
   try{
    const result=await extract(file);
-   if(alreadySaved(result.digest)){message.textContent='Este PDF ya se importó. No se agregaron gastos.';return}
+   if(alreadySaved(result.digest,replacing?.id)){message.textContent='Este PDF ya se importó. No se agregaron gastos.';return}
    if(!result.entries.length&&!result.unread.length){
     message.textContent='No encontré movimientos con texto legible. Si es un escaneo, usá el PDF original con texto seleccionable.';return;
    }
-   digest=result.digest;close.value=result.close;
+   digest=result.digest;close.value=result.close||replacing?.close||'';
+   if(replacing)$('bank-name').value=replacing.bank;
    $('bulk').value=getActor();
    message.textContent=result.entries.length+' movimientos detectados. Revisá los importes, las monedas y el cierre con el PDF.'+
     (result.blank.length?' Páginas sin texto: '+result.blank.join(', ')+'.':'');
@@ -133,7 +144,8 @@ export function setupImport({getActor,getMonths,alreadySaved,commit,money}){
     extra.append(details);
    }
    $('preview').hidden=false;
-   for(const item of result.entries)add(item);
+   const entries=replacing?carryReparto(result.entries,replacing.items,replacing.owners):result.entries;
+   for(const item of entries)add(item);
    calculate();
   }catch(error){
    message.textContent=error.name==='PasswordException'?'El archivo tiene contraseña. Elegí una copia desbloqueada.':
@@ -141,18 +153,21 @@ export function setupImport({getActor,getMonths,alreadySaved,commit,money}){
   }finally{reading=false;upload.disabled=false}
  };
  save.onclick=async()=>{
-  if(saving||save.disabled)return;
+  if(saving)return;
+  calculate();
+  if(save.disabled)return;
   const items=draft.filter(r=>r.check.checked).map(r=>({...r.get(),id:crypto.randomUUID()}));
   saving=true;save.disabled=true;upload.disabled=true;$('preview').inert=true;
   summary.textContent='Guardando…';
   try{
-   await commit(digest,{close:close.value,items,bank:$('bank-name').value.trim()});
+   await commit(digest,{close:close.value,items,bank:$('bank-name').value.trim()},replacing?.id);
    dialog.close();
   }catch(error){
    calculate();
    summary.textContent=error.message==='duplicate'?'Ya se importó este PDF.':error.message==='stale'?'Cambió el mes. Cerrá y volvé a revisar el PDF.':'No se pudo guardar. Revisá la conexión e intentá de nuevo.';
   }finally{saving=false;upload.disabled=false;$('preview').inert=false;if(dialog.open)save.disabled=false}
  };
+ return begin;
 }
 
 export function setupManual({getActor,getMonth,getMonths,commit,money}){

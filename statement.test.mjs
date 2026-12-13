@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseLines,cents,duplicate,mergeMonths,pageLines} from './src/statement.mjs';
+import {parseLines,cents,duplicate,mergeMonths,pageLines,statementsFor,carryReparto} from './src/statement.mjs';
 
 const parse=(...lines)=>parseLines(lines.map(text=>({text,page:1})));
 test('El cierre actual define el mes y cada subtotal identifica al titular sin sumarse',()=>{
@@ -45,4 +45,27 @@ test('Visa con cierre en otra línea, pago mínimo y cargos repetidos en el deta
   '10-Nov-26 COMERCIO 123456 800,00','FECHA DESCRIPCIÓN PESOS DÓLARES',...lines.map(line=>'26-Nov-26 '+line));
  assert.equal(close,'2026-11-26');
  assert.deepEqual(entries.map(r=>[r.name,r.v]),[['COMERCIO',80000],['Percepciones IIBB',5000],['IVA RG 4240',4000],['INTERESES FINANCIACION',1200]]);
+});
+
+
+test('Reemplazar el Visa original deja los gastos manuales y los otros resúmenes',()=>{
+ const month='2026-11';
+ const expense={id:'card-1',date:'12/11',holder:'Guido',cur:'ARS',v:5000,name:'Compra',cat:'Casa',owner:'shared'};
+ const original={[month]:{label:'Noviembre 2026',close:'26/11/2026',rows:[expense],charges:[{kind:'tax',cur:'ARS',v:150,name:'IVA'}]}};
+ const imports={
+  manual:{manual:true,close:'2026-11-14',items:[{id:'manual',kind:'expense',v:100}]},
+  master:{bank:'Mastercard',close:'2026-11-25',items:[{id:'master',kind:'expense',v:200}]},
+  replacement:{bank:'Visa',close:'2026-11-27',items:[{id:'new',kind:'expense',v:5000}]}
+ };
+ const archive={['original:'+month]:{replacedBy:'replacement'}};
+ const visible=mergeMonths(original,imports,archive)[month];
+ assert.deepEqual(visible.rows.map(r=>r.id),['manual','master','new']);
+ assert.deepEqual(visible.charges,[]);
+ assert.equal(original[month].rows[0],expense);
+ assert.equal(statementsFor(original,imports,month).length,3);
+ assert.equal(mergeMonths(original,imports,{...archive,master:{}})[month].rows.length,2);
+ assert.equal(mergeMonths(original,imports,archive)[month].rows.length,3);
+ const incoming={...expense,id:'new',kind:'expense',cat:'Por identificar'};
+ assert.equal(carryReparto([incoming],[expense],{'card-1':'guido'})[0].owner,'guido');
+ assert.equal(carryReparto([incoming,incoming],[expense],{})[0].cat,'Por identificar');
 });
