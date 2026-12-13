@@ -20,7 +20,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: install -D -t public index.html src/style.css src/app.js src/icons.mjs src/vault.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --omit=optional --no-audit
+      - run: npm test
+      - run: |
+          install -D -t public index.html src/style.css src/app.js src/icons.mjs src/vault.mjs src/import.mjs src/statement.mjs
+          install -t public node_modules/pdfjs-dist/legacy/build/pdf{,.worker}.min.mjs
+          install node_modules/pdfjs-dist/LICENSE public/pdfjs-LICENSE.txt
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

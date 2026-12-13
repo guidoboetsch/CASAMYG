@@ -6,3 +6,6 @@ dist/
 *.csv
 firebase-debug*.log
 *.txt
+node_modules/
+!package.json
+!package-lock.json

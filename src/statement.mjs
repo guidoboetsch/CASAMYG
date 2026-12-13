@@ -1,0 +1,125 @@
+const clean = text => text.normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/\s+/g,' ').trim();
+const months = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+const dateRE = /^(\d{1,2})[./\s-]*(\d{1,2}|[a-z]{3,10})(?:[./\s-]*(20\d{2}|\d{2}))?(?!\d)/i;
+const pad = n => String(n).padStart(2,'0');
+function dateAtStart(text) {
+ const m = text.match(dateRE);
+ if(!m)return;
+ const month = Number(m[2]) || months.indexOf(m[2].toUpperCase().slice(0,3))+1;
+ const year = m[3] ? (m[3].length===2?'20':'')+m[3] : '';
+ const day = Number(m[1]);
+ if(!month||month>12||!day||day>new Date(Number(year||2000),month,0).getDate())return;
+ return {date:pad(day)+'/'+pad(month),year,rest:text.slice(m[0].length).trim()};
+}
+export function cents(value) {
+ let text=String(value).trim().replace(/\s/g,'');
+ const negative=/^-|-$|^\(.*\)$/.test(text);
+ text=text.replace(/^[-+(]|[-)]$/g,'');
+ if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(text)&&!(/^\d+\.\d{1,2}$/.test(text)))return NaN;
+ if(!/^\d+\.\d{1,2}$/.test(text))text=text.replaceAll('.','').replace(',','.');
+ const amount=Math.round(Number(text)*100);
+ return Number.isSafeInteger(amount)?(negative?-amount:amount):NaN;
+}
+const skip=/\b(?:SUB\s*TOTAL(?:ES)?|TOTAL(?:ES)?|SALDO(?:S)?|SU PAGO|PAGO(?:S)? (?:MINIMO|RECIBIDO|EN |DEL |REALIZADO|DE TARJETA)|PAGOS Y CREDITOS|VENCIMIENTO|CIERRE|LIMITE|RESUMEN ANTERIOR|CUOTAS A VENCER|DEBITO AUTOMATICO DEL SALDO)\b/;
+const tax=/^(?:IVA\b|IMP(?:UESTO)?\.?\s+(?:DE |A |LEY|SELLOS|PAIS)|PERCEP|IIBB|INGRESOS BRUTOS|SELLOS|RG\s*\d|DB\.?\s*(?:IVA|RG)|RETENCION)/;
+const interest=/^(?:INTERES|INT\.?\s+FINANC|CARGO POR FINANC)/;
+const amountRE=/(?:^|\s)(?:(USD|U\$S|US\$|ARS|\$)\s*)?([-+(]?\s*(?:\d{1,3}(?:\.\d{3})+|\d+)[,.]\d{2}[-)]?)(?:\s*(USD|U\$S|US\$|ARS|\$))?$/i;
+const categories=[
+ [/CARREFOUR|COTO\b|JUMBO|SUPERMERCADO|PEDIDOSYA|RAPPI|RESTAUR|CAFETER|DIA ONLINE/,'Comidas y supermercado'],
+ [/UBER|CABIFY|YPF|SHELL|AXION|PEAJE|AUTOPISTA|ESTACIONAMIENTO|SUBE\b/,'Auto y transporte'],
+ [/NETFLIX|SPOTIFY|OPENAI|GOOGLE ONE|DISNEY|YOUTUBE|ICLOUD/,'Servicios digitales'],
+ [/VERISURE/,'Alarma'],[/TELECENTRO|MOVISTAR|PERSONAL FLOW|TELECOM/,'Internet y telefonía'],
+ [/HOTEL|AIRBNB|BOOKING/,'Ocio y alojamiento']
+];
+export function parseLines(lines){
+ let close='', holder='', usdX, arsX, ignored=0, lastMonth='';
+ const entries=[],unread=[];
+ for(const line of lines){
+  const text=line.text.replace(/\s+/g,' ').trim(), norm=clean(text);
+  if(!close){
+   const hit=norm.match(/(?:^|\s)(?:FECHA (?:DE )?)?CIERRE(?: ACTUAL| DEL RESUMEN)?\s*[:\-]?\s*(\d.+)/);
+   if(hit&&!/(PROXIMO|ANTERIOR)$/.test(norm.slice(0,hit.index).trim())){
+    const d=dateAtStart(hit[1]);
+    if(d?.year)close=d.year+'-'+d.date.slice(3)+'-'+d.date.slice(0,2);
+   }
+  }
+  const who=/\bMARIA\b/.test(norm)?'María':/\bGUIDO\b/.test(norm)?'Guido':'';
+  const footer=/TOTAL.*CONSUM|TARJETA.*TOTAL/.test(norm);
+  if(footer){
+   if(who)for(let i=entries.length-1;i>=0&&!entries[i].boundary;i--)entries[i].holder||=who;
+   if(entries.length)entries.at(-1).boundary=true;
+   holder='';ignored++;continue;
+  }
+  if(who&&/TARJETA|TITULAR|ADICIONAL|CONSUMOS DE/.test(norm)&&!/^\d/.test(norm)){holder=who;continue}
+  if(/PESOS|ARS\b/.test(norm)&&/DOLARES|USD\b/.test(norm)&&!/\d/.test(norm)){
+   arsX=line.parts?.find(t=>/PESOS|ARS\b/.test(clean(t.str)))?.x;
+   usdX=line.parts?.find(t=>/DOLARES|USD\b/.test(clean(t.str)))?.x;
+   continue;
+  }
+  // Some statements print the year first and omit the month on subsequent lines.
+  const short=text.match(/^(\d{1,2})\s+(\d{4,12}\s+.+)$/);
+  const named=text.match(/^(\d{2})\s+([a-z]{3,10})\.?\s+(\d{2})\s+(.+)$/i);
+  let d=dateAtStart(text);
+  if(named&&close&&named[1]===close.slice(2,4)&&named[3]!==named[1]){
+   d=dateAtStart(named[3]+' '+named[2]+' '+named[1]+' '+named[4]);
+  }else if(short&&lastMonth){
+   d=dateAtStart(short[1]+'/'+lastMonth+' '+short[2]);
+  }
+  if(d)lastMonth=d.date.slice(3);
+  const body=(d?.rest??text).replace(/^(?:[A-Z]?\d{4,12}\s+)?(?:K\s+|[*+#º°]+)?\s*/,'').trim();
+  const match=body.match(amountRE);
+  const title=match?body.slice(0,match.index).trim():body;
+  const key=clean(title);
+  if(skip.test(norm)||/^(?:PAGOS?(?:\s|$)|DEBITO DE PAGO|SU PAGO|PAGO MINIMO)/.test(key)){if(match)ignored++;continue}
+  const kind=tax.test(key)?'tax':interest.test(key)?'interest':'expense';
+  if(!match||!/[A-Z]/.test(key)||(!d&&kind==='expense')){
+   if((d&&body.length>2)||(match&&/[A-Z]/.test(key)))unread.push({text,page:line.page});
+   continue;
+  }
+  const v=cents(match[2]);
+  if(!v)continue;
+  const code=match[1]||match[3];
+  const x=line.parts?.at(-1)?.x;
+  const dollar=code?/^U/i.test(code):(/\bUSD\b|U\$S|US\$/.test(key)||usdX>arsX&&x>(usdX+arsX)/2);
+  entries.push({name:title,date:d?.date||'',v,cur:dollar?'USD':'ARS',kind,holder,
+   cat:categories.find(([re])=>re.test(key))?.[1]||'Por identificar',owner:'shared',page:line.page});
+ }
+ return {close,entries,ignored,unread};
+}
+
+export function pageLines(items,page){
+ const rows=[];
+ for(const t of items.filter(t=>t.str?.trim()).sort((a,b)=>b.transform[5]-a.transform[5])){
+  const x=t.transform[4],y=t.transform[5];
+  if(!rows.length||Math.abs(rows.at(-1).y-y)>2.4)rows.push({y,parts:[]});
+  rows.at(-1).parts.push({str:t.str,x,width:t.width});
+ }
+ return rows.map(({parts})=>{
+  parts.sort((a,b)=>a.x-b.x);
+  let text='';
+  parts.forEach((part,i)=>{
+   const prev=parts[i-1];
+   if(i&&part.x-prev.x-prev.width>0.7)text+=' ';
+   text+=part.str;
+  });
+  return {text,parts,page};
+ });
+}
+
+export function mergeMonths(base,imports={}){
+ const result={...base};
+ for(const batch of Object.values(imports)){
+  const {close,items}=batch, key=close.slice(0,7), previous=result[key];
+  const label=new Date(close+'T12:00:00').toLocaleString('es-AR',{month:'long',year:'numeric'}).replace(' de ',' ');
+  const m=result[key]={label:label[0].toUpperCase()+label.slice(1),taxId:key+'-tax',...previous,
+   close:previous?.close||close.split('-').reverse().join('/'),rows:[...previous?.rows||[]],charges:[...previous?.charges||[]]};
+  for(const r of items)(r.kind==='expense'?m.rows:m.charges).push(r);
+ }
+ return result;
+}
+export function duplicate(row,month){
+ if(!month)return false;
+ const list=row.kind==='expense'?month.rows:month.charges;
+ return list.some(r=>r.cur===row.cur&&r.v===row.v&&
+  (row.kind==='expense'?r.date===row.date||clean(r.name)===clean(row.name):r.kind===row.kind));
+}

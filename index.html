@@ -1,4 +1,4 @@
-<!doctype html><html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Gastos de casa</title><link rel="stylesheet" href="./style.css?v=2"><script src="./app.js?v=2" type="module"></script></head>
+<!doctype html><html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Gastos de casa</title><link rel="stylesheet" href="./style.css?v=3"><script src="./app.js?v=3" type="module"></script></head>
 <body>
 <section id="login">
 <div class="welcome"><div class="postcard" aria-hidden="true">
@@ -55,6 +55,24 @@
 <div id="panel" hidden><header><div class="wrap mast"><span class="brand"><span aria-hidden="true">♡</span> Nuestra casa</span><div class="account"><button id="profile-name" title="Cambiar quién está usando la página"></button><a href="./">Salir</a></div></div></header>
 <main class="wrap"><div class="intro"><figure id="memory" hidden><img id="portrait" alt="Guido y María frente a su casa"></figure><div class="intro-copy"><span class="kicker">GUIDO Y MARÍA</span><h1>Gastos del mes</h1><p id="source">Consultá tus cierres y ajustá cómo se reparte cada gasto.</p></div><div class="filters"><label class="month">Ver como<select id="perspective"><option value="guido">Guido</option><option value="maria">María</option></select></label><label class="month">Mes <select id="month"></select></label></div></div>
 <div id="status" aria-live="polite" role="status"></div>
+<div class="pdf-actions"><button id="open-pdf" type="button">Importar PDF</button></div>
+<dialog id="review" aria-labelledby="pdf-title">
+ <div class="pdf-head"><h2 id="pdf-title">Importar resumen</h2><button id="dismiss" type="button">Cerrar</button></div>
+ <p>Elegí un PDF de tarjeta con texto seleccionable. El archivo queda en tu dispositivo.</p>
+ <input type="file" accept=".pdf,application/pdf" id="pdf-file" aria-label="Resumen en PDF">
+ <p id="pdf-message" role="status"></p>
+ <div id="preview" hidden>
+  <div class="pdf-options">
+   <label>Fecha de cierre<input id="closing" type="date" min="2000-01-01" max="2099-12-31"></label>
+   <label>Tarjetas sin titular<select id="bulk"><option value="">Elegir titular</option><option>Guido</option><option>María</option></select></label>
+  </div>
+  <p>El cierre define el mes. Desmarcá lo que no quieras sumar. Los impuestos se reparten juntos y los intereses van aparte.</p>
+  <div id="import-extra"></div>
+  <div id="drafts"></div>
+  <button id="add-row" type="button">+ Agregar movimiento</button>
+ </div>
+ <div class="pdf-foot"><span id="import-total" role="status"></span><button id="confirm-pdf" type="button" disabled>Guardar movimientos</button></div>
+</dialog>
 <section class="metrics" aria-label="Totales" id="metrics"></section><p class="summary-note" id="summary-note"></p>
 <nav class="switcher" aria-label="Secciones de gastos"><button type="button" id="nav-summary" aria-controls="summary-pane" aria-pressed="true">Resumen</button><button type="button" id="nav-cards" aria-controls="cards-pane" aria-pressed="false">Tarjetas</button><button type="button" id="nav-info" aria-controls="info-pane" aria-pressed="false">Casa y autos</button><button type="button" id="nav-activity" aria-controls="activity-pane" aria-pressed="false">Actividad</button></nav>
 <section id="activity-pane" class="panel" hidden>

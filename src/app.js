@@ -9,6 +9,8 @@ const calc=(rows,overrides={})=>{
  for(const s of Object.values(C)){let a=Math.ceil(s.shared/2);s.guido+=a;s.maria+=s.shared-a}
  return {C,groups};
 };
+import {setupImport} from './import.mjs';
+import {mergeMonths} from './statement.mjs';
 import {openVault} from './vault.mjs?v=2';
 import {icon,mark,symbol} from './icons.mjs';
 const people={guido:'Guido',maria:'María'};
@@ -76,6 +78,15 @@ form.addEventListener('submit',async event=>{
 async function boot(vault,months,person){
  const select=find('month'),status=find('status'),filter=find('filter');
  const profile=vault.profile;
+ const original=months;
+ let imports={},lastState={};
+ const rebuildMonths=()=>{
+  const current=select.value;
+  months=mergeMonths(original,imports);
+  select.replaceChildren(...Object.keys(months).sort().reverse().map(key=>new Option(months[key].label,key)));
+  if(months[current])select.value=current;
+  if(data)data=months[select.value];
+ };
  let records={}, editing=null, events=[], acting=person, selected=person;
  const renderActivity=()=>{
   const list=find('events'), author=find('by-person').value;
@@ -99,6 +110,9 @@ async function boot(vault,months,person){
  };
  find('by-person').onchange=renderActivity;
  const applyChanges=all=>{
+  lastState=all;
+  imports=all.imports||{};
+  rebuildMonths();
   records=all.records||{};
   owners=all[select.value]||{};
   events=all.activity||[];
@@ -125,6 +139,7 @@ async function boot(vault,months,person){
  const showView=()=>{
   const showingCards=view==='cards';
   const activity=view==='activity', personal=view==='summary'||showingCards;
+  find('open-pdf').parentElement.hidden=!personal;
   find('activity-pane').hidden=!activity;
   setPressed('nav-activity',activity);
   if(activity)renderActivity();
@@ -293,14 +308,20 @@ async function boot(vault,months,person){
    container.append(box);
   }
  };
- const choose=async key=>{
+ function renderMonth(){
+  const dates=new Set(Object.values(imports).filter(b=>b.close.slice(0,7)===select.value).map(b=>b.close.split('-').reverse().join('/')));
+  if(data.close)dates.add(data.close);
+  find('source').textContent=data.hist?'Historial del Excel. Los importes antiguos están agrupados por concepto.':'Resumen de tarjeta · cierre '+[...dates].join(' · ');
+  cards();bank();showView();
+ }
+ const choose=async (initialLoad=false)=>{
   const initial=++req;status.textContent='Cargando mes…';data=null;filter.value='';find('metrics').replaceChildren();find('summary-note').textContent='';find('groups').replaceChildren();find('rows').replaceChildren();find('bank').replaceChildren();find('card-total').hidden=true;find('card-switcher').hidden=true;find('rows-title').textContent='Movimientos';find('row-hint').textContent='';
-  try{const changes=await vault.read('changes/payload');if(initial!==req)return;applyChanges(changes);data=months[key];status.textContent='';find('source').textContent=data.hist?'Historial del Excel. Los importes antiguos están agrupados por concepto.':'Resumen de tarjeta · cierre '+data.close;cards();bank();showView();}
+  try{const changes=await vault.read('changes/payload');if(initial!==req)return;applyChanges(changes);if(initialLoad)select.selectedIndex=0;data=months[select.value];owners=changes[select.value]||{};status.textContent='';renderMonth();}
   catch{if(initial===req)status.textContent='No se pudo abrir el mes. Cambiá de mes o recargá.'}
  };
  for(const name of ['summary','cards','info','activity'])find('nav-'+name).addEventListener('click',()=>{if(busy)return;view=name;status.textContent='';filter.value='';showView();if(view==='activity')refresh()});
  for(const name of ['guido','maria'])find('card-'+name).addEventListener('click',()=>{card=name;filter.value='';showView()});
- select.addEventListener('change',()=>choose(select.value));filter.addEventListener('input',()=>{if(data&&view==='cards')showRows()});select.disabled=true;showView();
+ select.addEventListener('change',()=>choose());filter.addEventListener('input',()=>{if(data&&view==='cards')showRows()});select.disabled=true;showView();
  function setPerspective(value){
   selected=card=perspective.value=value;
   filter.value='';
@@ -320,13 +341,33 @@ async function boot(vault,months,person){
  };
  perspective.onchange=()=>setPerspective(perspective.value);
  showIdentity();
- for(const [id,month] of Object.entries(months).reverse()){
-  const option=node('option','',month.label);
-  option.value=id;
-  select.append(option);
- }
+ rebuildMonths();
+ setupImport({
+  money,getMonths:()=>months,alreadySaved:digest=>Boolean(imports[digest]),
+  async commit(digest,batch){
+   if(busy||!data)throw Error('busy');
+   const key=batch.close.slice(0,7);
+   busy=true;
+   try{
+    await update(all=>{
+     if(all.imports?.[digest])throw Error('duplicate');
+     const before=mergeMonths(original,all.imports)[key];
+     if(before?.hist||before?.rows.length!==months[key]?.rows.length||before?.charges.length!==months[key]?.charges.length)throw Error('stale');
+     all.imports={...all.imports,[digest]:batch};
+     return {title:'Importación de PDF · '+batch.close.split('-').reverse().join('/'),icon:'receipt',
+      details:[['Movimientos',String((before?.rows.length||0)+(before?.charges.length||0)),String((before?.rows.length||0)+(before?.charges.length||0)+batch.items.length)]]};
+    });
+    select.value=key;view='summary';card=selected;
+    data=months[key];
+    owners=lastState[key]||{};
+    filter.value='';
+    renderMonth();
+    status.textContent=batch.items.length+' movimientos guardados en '+data.label+'.';
+   }finally{busy=false;bank()}
+  }
+ });
+ await choose(true);
  select.disabled=false;
- await choose(select.value);
  async function refresh(){
   if(document.hidden||busy||!data)return;
   const current=++req;
@@ -334,7 +375,7 @@ async function boot(vault,months,person){
    const updates=await vault.read('changes/payload');
    if(current!==req||busy)return;
    applyChanges(updates);
-   cards();bank();showView();
+   renderMonth();
   }catch{status.textContent='No se pudo actualizar el reparto. Revisá tu conexión.'}
  }
  document.addEventListener('visibilitychange',refresh);
