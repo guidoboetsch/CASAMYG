@@ -13,6 +13,9 @@ header{background:#fffcf6}
 .welcome{width:min(980px,100%);display:grid;grid-template-columns:1.12fr 1fr;align-items:center;background:#fffdf7;overflow:hidden;border:1px solid #e7d9c5;border-radius:28px;box-shadow:0 24px 64px #69412114}
 .postcard{background:#f1e5cf;height:100%;display:grid;align-items:center;padding:38px 22px}
 .postcard svg{display:block;width:100%}
+#identity-house{display:block;width:100%;border-radius:12px;object-fit:contain}
+.postcard:has(#identity-house:not([hidden])) svg{display:none}
+@media(max-width:700px){#identity-house{max-height:28svh}}
 #access{padding:clamp(32px,5vw,72px) clamp(24px,4.5vw,60px)}
 #access h1{font-size:clamp(2.5rem,4vw,3.6rem);margin:14px 0}
 #access p{margin-bottom:32px}
@@ -108,6 +111,9 @@ h2.marked .glyph{width:23px;height:23px}
 #identity a{color:var(--sub);font-size:.87rem}
 .choices{display:flex;gap:16px;margin:24px 0}
 .choices button{flex:1;display:grid;justify-items:center;gap:10px;padding:20px 10px;background:#fffdf7;border:1px solid #d5c9b6;border-radius:16px;color:var(--accent);font:1.35rem Georgia,serif;cursor:pointer}
+.profile-picture{display:block;aspect-ratio:1;object-fit:cover;border-radius:50%}
+.choices .profile-picture{width:clamp(56px,17vw,88px);border:2px solid var(--border)}
+#profile-name .profile-picture{width:30px}
 .choices span{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;color:white;background:var(--accent)}
 .choices button+button span{background:#99472e}
 .choices button:hover,#profile-name:hover{background:#f4ead9}

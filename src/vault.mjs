@@ -40,13 +40,22 @@ export async function openVault(code) {
     const text = await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:bytes(label)},key,bytes(JSON.stringify(data)));
     return encode(iv) + ':' + encode(text);
   };
+  const unseal = async (raw,label) => {
+    const [iv,text] = raw.split(':').map(decode);
+    return crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:bytes(label)},key,text);
+  };
+  const readIllustrations = async () => {
+    const response = await fetch(new URL('./ilustraciones-v1.enc',import.meta.url));
+    if (!response.ok) throw Error('Ilustraciones no disponibles');
+    const plain = await unseal(await response.text(),'ilustraciones-v1');
+    return JSON.parse(new TextDecoder().decode(plain));
+  };
   const read = async path => {
     const response = await fetch(url + '/' + path + '.json',{cache:'no-store'});
     if (!response.ok) throw Error('Acceso denegado');
     const raw = await response.json();
     if (raw === null && path === 'changes/payload') return {};
-    const [iv,text] = raw.split(':').map(decode);
-    const plain = await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:bytes(path)},key,text);
+    const plain = await unseal(raw,path);
     if (path === 'portrait') return new Blob([plain],{type:'image/jpeg'});
     return JSON.parse(new TextDecoder().decode(plain));
   };
@@ -61,5 +70,5 @@ export async function openVault(code) {
     if (response.status===401 || response.status===403) throw Error('conflict');
     if (!response.ok) throw Error('No se guardó');
   };
-  return {home,seal,read,save,profile:{canEdit,slot}};
+  return {home,seal,read,readIllustrations,save,profile:{canEdit,slot}};
 }

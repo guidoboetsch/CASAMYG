@@ -11,7 +11,7 @@ const calc=(rows,overrides={})=>{
 };
 import {setupManual,setupImport} from './import.mjs?v=7';
 import {mergeMonths,statementsFor,duplicate,calendarMonths,houseDate,pendingDebts} from './statement.mjs?v=7';
-import {openVault} from './vault.mjs?v=2';
+import {openVault} from './vault.mjs?v=3';
 import {icon,mark,symbol} from './icons.mjs';
 const people={guido:'Guido',maria:'María'};
 const names=Object.keys(people);
@@ -19,6 +19,12 @@ const dateFormat=new Intl.DateTimeFormat('es-AR',{dateStyle:'medium',timeStyle:'
 const perspective=find('perspective');
 const badge=find('profile-name');
 const picker=find('identity');
+function profilePicture(src){
+ const image=node('img','profile-picture');
+ image.src=src;
+ image.alt='';
+ return image;
+}
 const storageKey=slot=>'casamyg.person.'+slot;
 function identify(slot,ask=false){
  const key=storageKey(slot);
@@ -62,21 +68,40 @@ form.addEventListener('submit',async event=>{
  button.textContent='Abriendo…';
  try{
   const vault=await openVault(find('code').value.trim());
-  const months=await vault.read('summary');
+  const [months,illustrations]=await Promise.all([
+   vault.read('summary'),
+   vault.readIllustrations().catch(()=>null)
+  ]);
+  if(illustrations){
+   for(const name of names){
+    const placeholder=picker.querySelector('[data-person="'+name+'"] span');
+    if(illustrations[name])placeholder.replaceWith(profilePicture(illustrations[name]));
+   }
+   const house=find('identity-house');
+   house.src=illustrations.casa;
+   house.hidden=false;
+  }
   find('code').value='';
   const person=await identify(vault.profile.slot);
   find('login').hidden=true;
   find('panel').hidden=false;
-  vault.read('portrait').then(blob=>{
-   find('portrait').src=URL.createObjectURL(blob);
+  const portrait=find('portrait');
+  if(illustrations?.casa){
+   portrait.src=illustrations.casa;
+   portrait.alt='Ilustración de la fachada de nuestra casa';
    find('memory').hidden=false;
-  }).catch(()=>{ /* La foto es opcional para consultar gastos. */ });
-  await boot(vault,months,person);
+  }else{
+   vault.read('portrait').then(blob=>{
+    portrait.src=URL.createObjectURL(blob);
+    find('memory').hidden=false;
+   }).catch(()=>{ /* La foto es opcional para consultar gastos. */ });
+  }
+  await boot(vault,months,person,illustrations);
  }catch{
   find('error').textContent='No se pudo entrar. Revisá la clave y tu conexión.';
  }finally{button.disabled=false;button.textContent='Entrar a casa'}
 });
-async function boot(vault,months,person){
+async function boot(vault,months,person,illustrations){
  const select=find('month'),status=find('status'),filter=find('filter');
  const profile=vault.profile;
  const original=months;
@@ -392,7 +417,8 @@ async function boot(vault,months,person){
   showView();
  }
  function showIdentity(){
-  badge.replaceChildren(icon('person'),people[acting],icon('down'));
+  const avatar=illustrations?.[acting];
+  badge.replaceChildren(avatar?profilePicture(avatar):icon('person'),people[acting],icon('down'));
   badge.setAttribute('aria-label','Cambiar perfil. Los cambios se firman como '+people[acting]);
   setPerspective(acting);
  }
